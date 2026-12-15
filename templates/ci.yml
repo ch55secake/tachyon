@@ -1,0 +1,13 @@
+name: CI
+on:
+  pull_request:
+  workflow_call:
+permissions:
+  contents: read
+jobs:
+  build-and-test:
+    uses: ch55secake/cheesecake-factory/.github/workflows/go-build.yml@92e4441efa5a11f9c3f704a5ce48cf752cde38de
+  lint:
+    uses: ch55secake/cheesecake-factory/.github/workflows/go-lint.yml@92e4441efa5a11f9c3f704a5ce48cf752cde38de
+    with:
+      golangci-lint-version: v2.14.0

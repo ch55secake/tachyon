@@ -1,0 +1,175 @@
+package main
+
+import (
+	"fmt"
+	"reflect"
+	"strings"
+)
+
+type object = map[string]any
+
+var checkNames = []string{"build-and-test / build", "build-and-test / test", "lint / lint"}
+
+func ruleset(goProject bool) object {
+	rules := []object{
+		{"type": "deletion"}, {"type": "non_fast_forward"},
+		{"type": "pull_request", "parameters": object{"required_approving_review_count": 0, "dismiss_stale_reviews_on_push": true, "require_code_owner_review": false, "require_last_push_approval": false, "required_review_thread_resolution": true}},
+	}
+	if goProject {
+		checks := []object{}
+		for _, name := range checkNames {
+			checks = append(checks, object{"context": name, "integration_id": 15368})
+		}
+		rules = append(rules, object{"type": "required_status_checks", "parameters": object{"strict_required_status_checks_policy": true, "required_status_checks": checks}})
+	}
+	return object{"name": "Tachyon", "target": "branch", "enforcement": "active", "conditions": object{"ref_name": object{"include": []string{"~DEFAULT_BRANCH"}, "exclude": []string{}}}, "rules": rules}
+}
+
+func configure(repo string, goProject, audit bool) error {
+	path := "repos/" + repo
+	var current object
+	if err := api("GET", path, nil, &current); err != nil {
+		return err
+	}
+	if current["default_branch"] != "main" {
+		return fmt.Errorf("expected main as default branch")
+	}
+	settings := object{"delete_branch_on_merge": true, "has_wiki": false, "has_projects": false, "allow_auto_merge": true}
+	drift := false
+	for k, v := range settings {
+		if current[k] != v {
+			fmt.Println("set", k, v)
+			drift = true
+		}
+	}
+	if drift && !audit {
+		if err := api("PATCH", path, settings, nil); err != nil {
+			return err
+		}
+	}
+	var sets []struct {
+		ID   int
+		Name string
+	}
+	if err := api("GET", path+"/rulesets?includes_parents=false&per_page=100", nil, &sets); err != nil {
+		return err
+	}
+	method, url := "POST", path+"/rulesets"
+	for _, s := range sets {
+		if s.Name == "Tachyon" {
+			method = "PUT"
+			url += fmt.Sprintf("/%d", s.ID)
+			break
+		}
+	}
+	desired := ruleset(goProject)
+	if audit {
+		if method == "POST" {
+			fmt.Println("missing Tachyon ruleset")
+			drift = true
+		} else {
+			var got object
+			if err := api("GET", url, nil, &got); err != nil {
+				return err
+			}
+			for _, key := range []string{"target", "enforcement", "conditions", "rules"} {
+				if !contains(got[key], desired[key]) {
+					fmt.Println("ruleset differs:", key)
+					drift = true
+				}
+			}
+		}
+		if drift {
+			return fmt.Errorf("repository settings differ")
+		}
+		fmt.Println("GitHub settings match")
+		return nil
+	}
+	if goProject {
+		data, err := templates.ReadFile("templates/ci.yml")
+		if err != nil {
+			return err
+		}
+		remote, err := command(nil, "gh", "api", path+"/contents/.github/workflows/ci.yml?ref=main", "-H", "Accept: application/vnd.github.raw+json")
+		if err != nil || remote != strings.TrimSpace(string(data)) {
+			// During bootstrap, main may still be awaiting its first CI pull request.
+			sha, e := command(nil, "git", "rev-parse", "HEAD")
+			if e != nil {
+				return e
+			}
+			var runs struct {
+				Checks []struct {
+					Name, Conclusion string
+					App              struct{ ID int }
+				} `json:"check_runs"`
+			}
+			if e := api("GET", path+"/commits/"+sha+"/check-runs", nil, &runs); e != nil {
+				return e
+			}
+			passed := map[string]bool{}
+			for _, c := range runs.Checks {
+				if c.App.ID == 15368 && c.Conclusion == "success" {
+					passed[c.Name] = true
+				}
+			}
+			for _, name := range checkNames {
+				if !passed[name] {
+					return fmt.Errorf("missing successful check: %s", name)
+				}
+			}
+		}
+	}
+	if err := api(method, url, desired, nil); err != nil {
+		return err
+	}
+	fmt.Println("configured", repo)
+	return nil
+}
+
+// GitHub returns additional defaults and can reorder rules.
+func contains(got, want any) bool {
+	switch w := want.(type) {
+	case object:
+		g, ok := got.(object)
+		if !ok {
+			return false
+		}
+		for k, v := range w {
+			if !contains(g[k], v) {
+				return false
+			}
+		}
+	case []object:
+		g, ok := got.([]any)
+		if !ok || len(g) != len(w) {
+			return false
+		}
+		for _, v := range w {
+			found := false
+			for _, item := range g {
+				if contains(item, v) {
+					found = true
+					break
+				}
+			}
+			if !found {
+				return false
+			}
+		}
+	case []string:
+		g, ok := got.([]any)
+		if !ok || len(g) != len(w) {
+			return false
+		}
+		for i, v := range w {
+			if g[i] != v {
+				return false
+			}
+		}
+	case int:
+		return got == float64(w)
+	default:
+		return reflect.DeepEqual(got, want)
+	}
+	return true
+}
