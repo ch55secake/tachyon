@@ -25,17 +25,21 @@ From an existing checkout:
 ```sh
 tachyon init   # add missing files, preserving existing ones
 tachyon audit  # check local files and GitHub settings
-tachyon apply  # update GitHub settings and the Tachyon ruleset
+tachyon apply  # propose missing files and update GitHub settings
 ```
 
 By default, `new` and `apply` enable **Always suggest updating pull request branches**, **Allow auto-merge**, and **Automatically delete head branches**. `audit` checks against your configured preferences.
 
-Audit a remote repository or all repositories for an owner:
+`init` and `audit` use the current checkout. `apply` uses the repository's `main` branch. You can also target repositories directly:
 
 ```sh
 tachyon audit --owner ch55secake
 tachyon audit ch55secake/example
+tachyon apply ch55secake/example --dry-run
+tachyon apply ch55secake/example
 ```
+
+`audit` exits nonzero for differences or errors. `apply` opens a PR for missing files, preserving existing files and reusing an open proposal. Settings are applied directly. If CI is missing, merge the PR and run `apply` again to require its checks.
 
 ## Profiles
 

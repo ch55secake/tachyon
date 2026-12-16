@@ -80,6 +80,38 @@ func TestProjectProfiles(t *testing.T) {
 	}
 }
 
+func TestRemoteProposal(t *testing.T) {
+	dir := t.TempDir()
+	t.Chdir(dir)
+	t.Setenv("PATH", dir+":"+os.Getenv("PATH"))
+	const gh = `#!/bin/sh
+case "$*" in
+  "api -X GET repos/example/tool/pulls"*) if test -f opened; then echo '[{"html_url":"open"}]'; else echo '[]'; fi ;;
+  "api -X POST repos/example/tool/git/trees --input -") test ! -f tree || exit 2; cat > tree; echo '{"sha":"updated"}' ;;
+  "api -X POST repos/example/tool/git/commits --input -") cat > commit; echo '{"sha":"new"}' ;;
+  "api -X POST repos/example/tool/git/refs --input -") cat > ref ;;
+  "pr create --repo example/tool --head tachyon/defaults "*) touch opened ;;
+  *) exit 1 ;;
+esac
+`
+	if err := os.WriteFile("gh", []byte(gh), 0755); err != nil {
+		t.Fatal(err)
+	}
+	s := snapshot{"example/tool", "head", "base", map[string]bool{"README.md": true}}
+	for _, preview := range []bool{true, false, false} {
+		if err := s.propose(map[string]string{"README.md": "never replace", "AGENTS.md": "instructions"}, "tachyon/defaults", "chore: defaults", preview); err != nil {
+			t.Fatal(err)
+		}
+		if preview && localFile("tree") {
+			t.Fatal("preview wrote a tree")
+		}
+	}
+	data, err := os.ReadFile("tree")
+	if err != nil || strings.Contains(string(data), "README.md") || !strings.Contains(string(data), "AGENTS.md") {
+		t.Fatal("unexpected patch", string(data), err)
+	}
+}
+
 func TestOwnerAuditContinuesAfterFailure(t *testing.T) {
 	dir := t.TempDir()
 	t.Chdir(dir)

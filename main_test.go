@@ -60,6 +60,9 @@ func TestApplyDefaultsAndSecrets(t *testing.T) {
 	const gh = `#!/bin/sh
 case "$*" in
   "repo view "*) echo example/tool ;;
+  "api -X GET repos/example/tool/commits/main") echo '{"sha":"head","commit":{"tree":{"sha":"tree"}}}' ;;
+  "api -X GET repos/example/tool/git/trees/"*) echo '{"tree":[{"path":"Cargo.toml"},{"path":".github/workflows/ci.yml"}]}' ;;
+  "api -X GET repos/example/tool/pulls"*) echo '[{"html_url":"existing"}]' ;;
   "secret set RELEASE_PLEASE_TOKEN --repo example/tool") cat > secret ;;
   "api -X GET repos/example/tool") echo '{"default_branch":"main","allow_auto_merge":true,"delete_branch_on_merge":true,"has_wiki":false,"has_projects":false,"allow_update_branch":false}' ;;
   "api -X GET repos/example/tool/rulesets"*) echo '[]' ;;

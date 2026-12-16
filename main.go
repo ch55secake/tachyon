@@ -18,7 +18,7 @@ var templates embed.FS
 const usage = `tachyon new [[owner/]name] [profile] [--description TEXT] [--public | --private] [--secrets | --no-secrets] [--dry-run]
 tachyon init [profile] [--dry-run]
 tachyon audit [owner/name | --owner OWNER]
-tachyon apply [--secrets] [--dry-run]
+tachyon apply [owner/name] [--secrets] [--dry-run]
 tachyon secrets <set|status|remove> [RELEASE_PLEASE_TOKEN|HOMEBREW_TAP_TOKEN]
 
 Profiles: --go, --rust, --python, --swift, --typescript, --nix, --empty.
@@ -132,7 +132,7 @@ func run(args []string) error {
 			}
 			visibility = a
 		default:
-			if (action == "init" || action == "apply") || repo != "" || strings.HasPrefix(a, "-") {
+			if action == "init" || repo != "" || strings.HasPrefix(a, "-") {
 				return fmt.Errorf("unexpected argument %q", a)
 			}
 			repo = a
@@ -144,11 +144,11 @@ func run(args []string) error {
 		secrets && (project == empty || action != "new" && action != "apply") {
 		return fmt.Errorf("invalid options\n%s", usage)
 	}
-	if action == "audit" && repo != "" {
+	if (action == "audit" || action == "apply") && repo != "" {
 		if !validRepo.MatchString(repo) || secrets {
 			return fmt.Errorf("expected owner/name; provision secrets from a local checkout")
 		}
-		return cfg.auditRemote(repo)
+		return cfg.reconcile(repo, action == "audit", preview)
 	}
 	if action == "new" {
 		if !strings.Contains(repo, "/") {
@@ -271,7 +271,7 @@ func run(args []string) error {
 		}
 		return nil
 	}
-	return cfg.configure(repo, project, false, preview)
+	return cfg.reconcile(repo, false, preview)
 }
 
 func (p profile) workflow(name string) string {
