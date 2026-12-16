@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.2.0](https://github.com/ch55secake/tachyon/compare/v1.1.0...v1.2.0) (2026-12-16)
+
+
+### Features
+
+* configure repository defaults and release secret sources with TOML ([#8](https://github.com/ch55secake/tachyon/issues/8)) ([7231f49](https://github.com/ch55secake/tachyon/commit/7231f49aa0d76754b3e2d1ee37fba4855a9aaa2f))
+
 ## [1.1.0](https://github.com/ch55secake/tachyon/compare/v1.0.0...v1.1.0) (2026-12-16)
 
 
