@@ -13,7 +13,15 @@ type config struct {
 	Owner      string  `toml:"owner"`
 	Visibility string  `toml:"visibility"`
 	Profile    profile `toml:"profile"`
-	GitHub     struct {
+	Homebrew   struct {
+		Enabled bool   `toml:"enabled"`
+		Tap     string `toml:"tap"`
+	} `toml:"homebrew"`
+	Integrations struct {
+		Nova    bool `toml:"nova"`
+		Izanami bool `toml:"izanami"`
+	} `toml:"integrations"`
+	GitHub struct {
 		Update   bool `toml:"allow_update_branch"`
 		Merge    bool `toml:"allow_auto_merge"`
 		Delete   bool `toml:"delete_branch_on_merge"`
@@ -34,6 +42,7 @@ type config struct {
 
 func defaults() config {
 	c := config{Owner: "ch55secake", Visibility: "public", Profile: goCLI}
+	c.Homebrew.Tap = "ch55secake/homebrew-tap"
 	c.GitHub.Update, c.GitHub.Merge, c.GitHub.Delete = true, true, true
 	c.Protection.Resolve, c.Protection.Strict = true, true
 	return c
@@ -69,8 +78,10 @@ func loadConfig() (config, error) {
 		return c, fmt.Errorf("%s: invalid owner", path)
 	case c.Visibility != "public" && c.Visibility != "private":
 		return c, fmt.Errorf("%s: expected public or private visibility", path)
-	case c.Profile != goCLI && c.Profile != rustCLI && c.Profile != empty:
-		return c, fmt.Errorf("%s: expected go, rust or empty profile", path)
+	case !validRepo.MatchString(c.Homebrew.Tap) || !strings.HasPrefix(filepath.Base(c.Homebrew.Tap), "homebrew-") || filepath.Base(c.Homebrew.Tap) == "homebrew-":
+		return c, fmt.Errorf("%s: expected owner/homebrew-name for tap", path)
+	case !c.Profile.valid():
+		return c, fmt.Errorf("%s: unknown profile", path)
 	case c.Protection.Approvals < 0 || c.Protection.Approvals > 10:
 		return c, fmt.Errorf("%s: approvals must be 0–10", path)
 	}
@@ -95,12 +106,12 @@ func (c config) automatic(repo string, p profile) bool {
 	return c.Secrets.Automatic && p != empty && strings.EqualFold(owner, c.Owner)
 }
 
-func (c config) tokens(preview bool) (map[string]string, error) {
+func (c config) tokens(preview, skipTap bool) (map[string]string, error) {
 	sources := map[string]string{releaseToken: c.Secrets.Release, tapToken: c.Secrets.Tap}
 	explicit := c.Secrets.Release != "" || c.Secrets.Tap != ""
 	values := map[string]string{}
 	for name, source := range sources {
-		if explicit && source == "" {
+		if explicit && source == "" || skipTap && name == tapToken {
 			continue
 		}
 		if preview {

@@ -16,7 +16,7 @@ jobs:
       created: ${{ steps.release.outputs.release_created }}
       tag: ${{ steps.release.outputs.tag_name }}
     steps:
-      - uses: googleapis/release-please-action@5c625bfb5d1ff62eadeeb3772007f7f66fdcf071
+      - uses: googleapis/release-please-action@668c1de704f17c706ec89857d41bc761a4835d9a
         id: release
         with:
           token: ${{ secrets.RELEASE_PLEASE_TOKEN }}
@@ -39,11 +39,11 @@ jobs:
       TAG: ${{ needs.version.outputs.tag }}
       BIN: __BINARY__
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           ref: ${{ env.TAG }}
           persist-credentials: false
-      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
         with:
           go-version-file: go.mod
       - env:
@@ -57,8 +57,8 @@ jobs:
             done
           done
           cd dist
-          sha256sum *.tar.gz > checksums.txt
-          gh release upload "$TAG" *.tar.gz checksums.txt --clobber
+          sha256sum -- *.tar.gz > checksums.txt
+          gh release upload "$TAG" ./*.tar.gz checksums.txt --clobber
       - env:
           GH_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
         run: |

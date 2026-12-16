@@ -13,7 +13,10 @@ gh auth login
 tachyon new my-tool --go --cli
 tachyon new my-rust-tool --rust --cli
 tachyon new my-org/example --empty --private
+tachyon new
 ```
+
+Run `tachyon new` without a name for guided setup. Use `--description "..."` with a name to set the GitHub description and README introduction. Generated READMEs include installation and usage examples for the selected profile.
 
 `new` defaults to a public Go CLI under `ch55secake`. It clones into a new directory, pushes the initial commit to `main`, then configures GitHub. Private repository rules require a supporting GitHub plan.
 
@@ -22,12 +25,35 @@ From an existing checkout:
 ```sh
 tachyon init   # add missing files, preserving existing ones
 tachyon audit  # check local files and GitHub settings
-tachyon apply  # update GitHub settings and the Tachyon ruleset
+tachyon apply  # propose missing files and update GitHub settings
 ```
 
 By default, `new` and `apply` enable **Always suggest updating pull request branches**, **Allow auto-merge**, and **Automatically delete head branches**. `audit` checks against your configured preferences.
 
-`init`, `audit` and `apply` detect `go.mod` or `Cargo.toml`. Go releases expect a single executable at the module root. Rust releases expect a binary named after the repository. Publish the generated workflows before applying required checks. `--empty` skips language files and workflows.
+`init` and `audit` use the current checkout. `apply` uses the repository's `main` branch. You can also target repositories directly:
+
+```sh
+tachyon audit --owner ch55secake
+tachyon audit ch55secake/example
+tachyon apply ch55secake/example --dry-run
+tachyon apply ch55secake/example
+```
+
+`audit` exits nonzero for differences or errors. `apply` opens a PR for missing files, preserving existing files and reusing an open proposal. Settings are applied directly. If CI is missing, merge the PR and run `apply` again to require its checks.
+
+## Profiles
+
+| Flag | Detected by | Starter |
+| --- | --- | --- |
+| `--go` | `go.mod` | Go CLI with Release Please |
+| `--rust` | `Cargo.toml` | Cargo CLI with Release Please |
+| `--python` | `pyproject.toml` | Python package with a console script |
+| `--swift` | `Package.swift` | SwiftPM executable |
+| `--typescript` | `package.json` | npm CLI with TypeScript |
+| `--nix` | `flake.nix` | Runnable flake |
+| `--empty` | No manifest | Repository files only |
+
+Go releases expect a single executable at the module root. Rust releases expect a binary named after the repository. The other language profiles include CI without binary publishing.
 
 ## Configuration
 
@@ -36,7 +62,7 @@ Set any of these defaults in `~/.config/tachyon/config.toml` (or `$XDG_CONFIG_HO
 ```toml
 owner = "ch55secake"
 visibility = "public"
-profile = "go" # go, rust or empty
+profile = "go" # profile flag without the leading --
 
 [github]
 allow_update_branch = true
@@ -49,9 +75,31 @@ has_projects = false
 approvals = 0
 require_conversation_resolution = true
 require_up_to_date = true
+
+[integrations]
+nova = true
+izanami = true
+
+[homebrew]
+enabled = true
+tap = "ch55secake/homebrew-tap"
 ```
 
 Owner, visibility and profile apply to `new` only. Override them with `tachyon new other-org/tool --private --rust` or `--public`, `--go` and `--empty`. Add `--dry-run` to `new`, `init` or `apply` to preview changes without writing files, reading Keychain or modifying GitHub.
+
+The integrations and automatic Homebrew registration are opt-in. Nova adds tool requirements in `nova.toml` and artifact retrieval for Go, Rust, Python and TypeScript. Izanami adds inspections for Go and Rust pull requests and pushes to `main`.
+
+## Homebrew
+
+```sh
+tachyon new my-tool --rust --homebrew
+tachyon homebrew init --dry-run
+tachyon homebrew init
+```
+
+Automatic registration applies to public Go and Rust CLIs under your configured owner. Use `--no-homebrew` to skip registration. Use lowercase, hyphen-separated repository names. `homebrew init` registers an existing public CLI from its checkout.
+
+Merge the tap PR before publishing. Its `update-<binary>.yml` workflow generates the formula from all four GitHub archive digests and opens a formula update PR. Tachyon's Go and Rust release workflows dispatch it with `HOMEBREW_TAP_TOKEN`. For an existing compatible release, run `gh workflow run update-my-tool.yml -R ch55secake/homebrew-tap` after the tap PR merges.
 
 ## Release secrets
 
