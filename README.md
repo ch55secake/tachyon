@@ -68,6 +68,17 @@ release_please = "env"
 homebrew_tap = "keychain"
 ```
 
-Each source can be `env` or `keychain`. Once you specify sources, only listed tokens are copied and each is required. For macOS Keychain, create a generic password with service `tachyon` and the uppercase token name as its account. Keep token values out of TOML.
+Each source can be `env` or `keychain`. Once you specify sources, only listed tokens are copied and each is required. Keep token values out of TOML.
+
+On macOS, manage local Keychain entries with:
+
+```sh
+tachyon secrets set                       # prompt for both tokens
+tachyon secrets set HOMEBREW_TAP_TOKEN    # replace one token
+tachyon secrets status                    # check presence without reading values
+tachyon secrets remove RELEASE_PLEASE_TOKEN
+```
+
+Omit the token name to target both entries. Removal asks for confirmation and only deletes local copies. To update an existing repository's Actions secrets, run `tachyon apply --secrets` from its root.
 
 Automatic provisioning applies only to new Go and Rust repositories under the explicitly configured owner. Use `--no-secrets` to skip it. Other owners and existing repositories require `--secrets`.

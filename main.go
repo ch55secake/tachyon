@@ -19,6 +19,7 @@ const usage = `tachyon new [owner/]name [--go | --rust | --empty] [--cli] [--pub
 tachyon init [--go | --rust | --empty] [--cli] [--dry-run]
 tachyon audit
 tachyon apply [--secrets] [--dry-run]
+tachyon secrets <set|status|remove> [RELEASE_PLEASE_TOKEN|HOMEBREW_TAP_TOKEN]
 
 Run init, audit and apply from the repository root. Requires git and gh.`
 
@@ -81,6 +82,9 @@ func run(args []string) error {
 		return nil
 	}
 	action := args[0]
+	if action == "secrets" {
+		return manageSecrets(args[1:], securityPath, os.Stdin, os.Stdout)
+	}
 	if action != "new" && action != "init" && action != "audit" && action != "apply" {
 		return fmt.Errorf("unknown command\n%s", usage)
 	}
