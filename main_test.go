@@ -9,7 +9,7 @@ import (
 )
 
 func scaffold(repo string, project profile, readOnly bool) (bool, error) {
-	files, err := defaults().files(repo, project, localFile)
+	files, err := defaults().files(repo, project, "", localFile)
 	if err != nil {
 		return false, err
 	}

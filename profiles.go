@@ -1,8 +1,11 @@
 package main
 
 import (
+	"bufio"
 	"fmt"
+	"io"
 	"os"
+	"path/filepath"
 	"strings"
 )
 
@@ -35,6 +38,49 @@ func identify(has func(string) bool) profile {
 		}
 	}
 	return empty
+}
+
+func (c config) prompt(in io.Reader, out io.Writer) ([]string, error) {
+	reader := bufio.NewScanner(in)
+	answers := []string{"", string(c.Profile), c.Visibility, "", "n"}
+	for i, label := range []string{"Repository [owner/]name", "Profile (go/rust/python/swift/typescript/nix/empty)", "Visibility (public/private)", "Description", "Create repository?"} {
+		if _, err := fmt.Fprintf(out, "%s [%s]: ", label, answers[i]); err != nil {
+			return nil, err
+		}
+		if !reader.Scan() {
+			return nil, fmt.Errorf("creation cancelled")
+		}
+		if s := strings.TrimSpace(reader.Text()); s != "" {
+			answers[i] = s
+		}
+	}
+	if !strings.EqualFold(answers[4], "y") && !strings.EqualFold(answers[4], "yes") {
+		return nil, fmt.Errorf("creation cancelled")
+	}
+	if !profile(answers[1]).valid() || answers[2] != "public" && answers[2] != "private" || strings.HasPrefix(answers[0], "-") || answers[0] == "" {
+		return nil, fmt.Errorf("invalid repository, profile or visibility")
+	}
+	return []string{answers[0], "--" + answers[1], "--" + answers[2], "--description", answers[3]}, nil
+}
+
+func (c config) readme(repo string, p profile, description string) string {
+	name := filepath.Base(repo)
+	s := "# " + name + "\n"
+	if description != "" {
+		s += "\n" + description + "\n"
+	}
+	if p == empty {
+		return s
+	}
+	spec := profiles[p]
+	install, run := spec.build, spec.usage
+	switch p {
+	case python:
+		install = "python3 -m pip install ."
+	case typescript:
+		install = "npm install\nnpm run build"
+	}
+	return s + strings.ReplaceAll("\n## Installation\n\n```sh\n"+install+"\n```\n\n## Usage\n\n```sh\n"+run+"\n```\n", "__NAME__", name)
 }
 
 func addStarter(files map[string]string, p profile, name string) {

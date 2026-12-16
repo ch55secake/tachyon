@@ -1,18 +1,31 @@
 package main
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 )
 
+func TestGuidedCreation(t *testing.T) {
+	c := defaults()
+	c.Profile = rustCLI
+	args, err := c.prompt(strings.NewReader("tool\n\nprivate\nA tool\nY\n"), io.Discard)
+	if err != nil || strings.Join(args, " ") != "tool --rust --private --description A tool" {
+		t.Fatalf("%q: %v", args, err)
+	}
+	if _, err := c.prompt(strings.NewReader("tool\n\n\n\n\n"), io.Discard); err == nil {
+		t.Fatal("accepted without confirmation")
+	}
+}
+
 func TestProjectProfiles(t *testing.T) {
 	c := defaults()
 	for p := range profiles {
 		t.Run(string(p), func(t *testing.T) {
 			t.Chdir(t.TempDir())
-			files, err := c.files("example/my-tool", p, localFile)
+			files, err := c.files("example/my-tool", p, "Example tool", localFile)
 			if err != nil {
 				t.Fatal(err)
 			}
