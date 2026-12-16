@@ -13,22 +13,22 @@ var checkNames = map[profile][]string{
 	rustCLI: {"build", "test", "clippy", "format", "docs"},
 }
 
-func ruleset(project profile) object {
+func (c config) ruleset(project profile) object {
 	rules := []object{
 		{"type": "deletion"}, {"type": "non_fast_forward"},
-		{"type": "pull_request", "parameters": object{"required_approving_review_count": 0, "dismiss_stale_reviews_on_push": true, "require_code_owner_review": false, "require_last_push_approval": false, "required_review_thread_resolution": true}},
+		{"type": "pull_request", "parameters": object{"required_approving_review_count": c.Protection.Approvals, "dismiss_stale_reviews_on_push": true, "require_code_owner_review": false, "require_last_push_approval": false, "required_review_thread_resolution": c.Protection.Resolve}},
 	}
 	if project != empty {
 		checks := []object{}
 		for _, name := range checkNames[project] {
 			checks = append(checks, object{"context": name, "integration_id": 15368})
 		}
-		rules = append(rules, object{"type": "required_status_checks", "parameters": object{"strict_required_status_checks_policy": true, "required_status_checks": checks}})
+		rules = append(rules, object{"type": "required_status_checks", "parameters": object{"strict_required_status_checks_policy": c.Protection.Strict, "required_status_checks": checks}})
 	}
 	return object{"name": "Tachyon", "target": "branch", "enforcement": "active", "conditions": object{"ref_name": object{"include": []string{"~DEFAULT_BRANCH"}, "exclude": []string{}}}, "rules": rules}
 }
 
-func configure(repo string, project profile, audit bool) error {
+func (c config) configure(repo string, project profile, audit, preview bool) error {
 	path := "repos/" + repo
 	var current object
 	if err := api("GET", path, nil, &current); err != nil {
@@ -37,7 +37,7 @@ func configure(repo string, project profile, audit bool) error {
 	if current["default_branch"] != "main" {
 		return fmt.Errorf("expected main as default branch")
 	}
-	settings := object{"allow_update_branch": true, "delete_branch_on_merge": true, "has_wiki": false, "has_projects": false, "allow_auto_merge": true}
+	settings := c.settings()
 	drift := false
 	for k, v := range settings {
 		if current[k] != v {
@@ -45,7 +45,7 @@ func configure(repo string, project profile, audit bool) error {
 			drift = true
 		}
 	}
-	if drift && !audit {
+	if drift && !audit && !preview {
 		if err := api("PATCH", path, settings, nil); err != nil {
 			return err
 		}
@@ -65,8 +65,8 @@ func configure(repo string, project profile, audit bool) error {
 			break
 		}
 	}
-	desired := ruleset(project)
-	if audit {
+	desired := c.ruleset(project)
+	if audit || preview {
 		if method == "POST" {
 			fmt.Println("missing Tachyon ruleset")
 			drift = true
@@ -81,6 +81,9 @@ func configure(repo string, project profile, audit bool) error {
 					drift = true
 				}
 			}
+		}
+		if preview && drift {
+			return nil
 		}
 		if drift {
 			return fmt.Errorf("repository settings differ")

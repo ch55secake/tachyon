@@ -38,6 +38,7 @@ func TestRustBootstrap(t *testing.T) {
 
 func TestApplyDefaultsAndSecrets(t *testing.T) {
 	dir := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", dir)
 	t.Chdir(dir)
 	t.Setenv("PATH", dir+":"+os.Getenv("PATH"))
 	t.Setenv("RELEASE_PLEASE_TOKEN", "sample-value")
@@ -100,7 +101,7 @@ func TestBootstrap(t *testing.T) {
 }
 
 func TestRequiredChecks(t *testing.T) {
-	wanted := ruleset(goCLI)
+	wanted := defaults().ruleset(goCLI)
 	data, err := json.Marshal(wanted)
 	if err != nil {
 		t.Fatal(err)
@@ -109,7 +110,7 @@ func TestRequiredChecks(t *testing.T) {
 	if err := json.Unmarshal(data, &got); err != nil {
 		t.Fatal(err)
 	}
-	if !contains(got, wanted) || contains(got, ruleset(empty)) || contains(got, ruleset(rustCLI)) {
+	if !contains(got, wanted) || contains(got, defaults().ruleset(empty)) || contains(got, defaults().ruleset(rustCLI)) {
 		t.Fatal("failed to distinguish check policies")
 	}
 }

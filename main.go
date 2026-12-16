@@ -15,10 +15,10 @@ import (
 //go:embed templates/*
 var templates embed.FS
 
-const usage = `tachyon new [owner/]name [--go | --rust | --empty] [--cli] [--private] [--secrets]
-tachyon init [--go | --rust | --empty] [--cli]
+const usage = `tachyon new [owner/]name [--go | --rust | --empty] [--cli] [--public | --private] [--secrets | --no-secrets] [--dry-run]
+tachyon init [--go | --rust | --empty] [--cli] [--dry-run]
 tachyon audit
-tachyon apply [--secrets]
+tachyon apply [--secrets] [--dry-run]
 
 Run init, audit and apply from the repository root. Requires git and gh.`
 
@@ -84,9 +84,13 @@ func run(args []string) error {
 	if action != "new" && action != "init" && action != "audit" && action != "apply" {
 		return fmt.Errorf("unknown command\n%s", usage)
 	}
-	repo, visibility := "", "--public"
+	cfg, err := loadConfig()
+	if err != nil {
+		return err
+	}
+	repo, visibility := "", ""
 	var project profile
-	var cli, secrets bool
+	var cli, secrets, skipSecrets, preview bool
 	for _, a := range args[1:] {
 		switch a {
 		case "--go", "--rust", "--empty":
@@ -98,7 +102,14 @@ func run(args []string) error {
 			cli = true
 		case "--secrets":
 			secrets = true
-		case "--private":
+		case "--no-secrets":
+			skipSecrets = true
+		case "--dry-run":
+			preview = true
+		case "--private", "--public":
+			if visibility != "" {
+				return fmt.Errorf("specify visibility once")
+			}
 			visibility = a
 		default:
 			if action != "new" || repo != "" || strings.HasPrefix(a, "-") {
@@ -108,41 +119,33 @@ func run(args []string) error {
 		}
 	}
 	if cli && (project == empty || action == "apply" || action == "audit") ||
-		action != "new" && visibility == "--private" ||
+		action != "new" && (visibility != "" || skipSecrets) ||
+		skipSecrets && secrets || preview && action == "audit" ||
 		secrets && (project == empty || action != "new" && action != "apply") {
 		return fmt.Errorf("invalid options\n%s", usage)
 	}
-	if secrets && os.Getenv("RELEASE_PLEASE_TOKEN") == "" && os.Getenv("HOMEBREW_TAP_TOKEN") == "" {
-		return fmt.Errorf("--secrets requires RELEASE_PLEASE_TOKEN or HOMEBREW_TAP_TOKEN")
-	}
 	if action == "new" {
 		if !strings.Contains(repo, "/") {
-			repo = "ch55secake/" + repo
+			repo = cfg.Owner + "/" + repo
 		}
 		if !validRepo.MatchString(repo) {
 			return fmt.Errorf("expected [owner/]name")
 		}
 		dir := filepath.Base(repo)
 		if project == "" {
-			project = goCLI
+			project = cfg.Profile
 		}
+		if visibility == "" {
+			visibility = "--" + cfg.Visibility
+		}
+		secrets = secrets || !skipSecrets && cfg.automatic(repo, project)
 		if project == rustCLI && !rustName.MatchString(dir) {
 			return fmt.Errorf("invalid Rust package name: %s", dir)
 		}
 		if _, err := os.Lstat(dir); !os.IsNotExist(err) {
 			return fmt.Errorf("%s already exists or is inaccessible", dir)
 		}
-		if err := mustRun("gh", "repo", "create", repo, visibility, "--clone"); err != nil {
-			return err
-		}
-		if err := os.Chdir(dir); err != nil {
-			return err
-		}
-		if err := mustRun("git", "symbolic-ref", "HEAD", "refs/heads/main"); err != nil {
-			return err
-		}
 	} else {
-		var err error
 		repo, err = command(nil, "gh", "repo", "view", "--json", "nameWithOwner", "--jq", ".nameWithOwner")
 		if err != nil {
 			return err
@@ -161,23 +164,45 @@ func run(args []string) error {
 			}
 		}
 	}
-	missing, err := scaffold(repo, project, action == "audit" || action == "apply")
+	if project == empty && (cli || secrets) {
+		return fmt.Errorf("--cli and --secrets require a Go or Rust project")
+	}
+	var tokens map[string]string
+	if secrets {
+		tokens, err = cfg.tokens(preview)
+		if err != nil {
+			return err
+		}
+	}
+	if action == "new" {
+		if preview {
+			fmt.Println("would create", repo, visibility, project)
+			for key, value := range cfg.settings() {
+				fmt.Println("set", key, value)
+			}
+			fmt.Printf("approvals: %d, resolve conversations: %t, up to date: %t, checks: %v\n", cfg.Protection.Approvals, cfg.Protection.Resolve, cfg.Protection.Strict, checkNames[project])
+			return nil
+		}
+		if err := mustRun("gh", "repo", "create", repo, visibility, "--clone"); err != nil {
+			return err
+		}
+		if err := os.Chdir(filepath.Base(repo)); err != nil {
+			return err
+		}
+		if err := mustRun("git", "symbolic-ref", "HEAD", "refs/heads/main"); err != nil {
+			return err
+		}
+	}
+	missing, err := scaffold(repo, project, preview || action == "audit" || action == "apply")
 	if err != nil {
 		return err
 	}
 	if action == "init" {
 		return nil
 	}
-	if secrets {
-		if project == empty {
-			return fmt.Errorf("--secrets requires a Go or Rust project")
-		}
-		for _, name := range []string{"RELEASE_PLEASE_TOKEN", "HOMEBREW_TAP_TOKEN"} {
-			if value := os.Getenv(name); value != "" {
-				if _, err := command([]byte(value), "gh", "secret", "set", name, "--repo", repo); err != nil {
-					return err
-				}
-			}
+	for name, value := range tokens {
+		if _, err := command([]byte(value), "gh", "secret", "set", name, "--repo", repo); err != nil {
+			return err
 		}
 	}
 	if action == "new" {
@@ -187,7 +212,7 @@ func run(args []string) error {
 			}
 		}
 	}
-	if err := configure(repo, project, action == "audit"); err != nil {
+	if err := cfg.configure(repo, project, action == "audit", preview); err != nil {
 		return err
 	}
 	if missing && action == "audit" {
