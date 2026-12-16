@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"sort"
+	"strings"
 )
 
 // Read and propose changes against the same snapshot, independent of the local checkout.
@@ -51,7 +52,46 @@ func (s snapshot) missing(files map[string]string) []string {
 	return paths
 }
 
-func (c config) auditRemote(repo string) error {
+func (s snapshot) propose(files map[string]string, branch, title string, preview bool) error {
+	paths := s.missing(files)
+	if len(paths) == 0 {
+		return nil
+	}
+	var entries []object
+	for _, path := range paths {
+		fmt.Println("missing", path)
+		entries = append(entries, object{"path": path, "type": "blob", "mode": "100644", "content": files[path]})
+	}
+	if preview {
+		return nil
+	}
+	base := "repos/" + s.repo
+	owner, _, _ := strings.Cut(s.repo, "/")
+	var pulls []struct {
+		URL string `json:"html_url"`
+	}
+	if err := api("GET", base+"/pulls?state=open&base=main&head="+owner+":"+branch, nil, &pulls); err != nil {
+		return err
+	}
+	if len(pulls) > 0 {
+		fmt.Println("already proposed", pulls[0].URL)
+		return nil
+	}
+	var tree, commit struct{ SHA string }
+	if err := api("POST", base+"/git/trees", object{"base_tree": s.tree, "tree": entries}, &tree); err != nil {
+		return err
+	}
+	if err := api("POST", base+"/git/commits", object{"message": title, "parents": []string{s.head}, "tree": tree.SHA}, &commit); err != nil {
+		return err
+	}
+	if err := api("POST", base+"/git/refs", object{"ref": "refs/heads/" + branch, "sha": commit.SHA}, nil); err != nil {
+		return err
+	}
+	body := "## Description\n\n" + title + "\n\n## Changes in this pull request\n\n- Add `" + strings.Join(paths, "`\n- Add `") + "`"
+	return mustRun("gh", "pr", "create", "--repo", s.repo, "--head", branch, "--base", "main", "--title", title, "--body", body)
+}
+
+func (c config) reconcile(repo string, audit, preview bool) error {
 	fmt.Println(repo)
 	s, err := mainSnapshot(repo)
 	if err != nil {
@@ -63,13 +103,16 @@ func (c config) auditRemote(repo string) error {
 		return err
 	}
 	missing := s.missing(files)
-	for _, path := range missing {
-		fmt.Println("missing", path)
+	if len(missing) > 0 {
+		if err := s.propose(files, "tachyon/repository-defaults", "chore: add missing repository defaults", audit || preview); err != nil {
+			return err
+		}
 	}
-	if err := c.configure(repo, p, true, false); err != nil {
+	ciReady := p == empty || s.has(".github/workflows/ci.yml")
+	if err := c.configureWithCI(repo, p, audit, preview, ciReady); err != nil {
 		return err
 	}
-	if len(missing) > 0 {
+	if audit && len(missing) > 0 {
 		return fmt.Errorf("missing files")
 	}
 	return nil
@@ -89,7 +132,7 @@ func (c config) auditOwner(owner string) error {
 	}
 	failed := 0
 	for _, r := range repos {
-		if err := c.auditRemote(r.NameWithOwner); err != nil {
+		if err := c.reconcile(r.NameWithOwner, true, false); err != nil {
 			fmt.Println(r.NameWithOwner, err)
 			failed++
 		}

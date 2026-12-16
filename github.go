@@ -9,9 +9,9 @@ import (
 type object = map[string]any
 
 var checkNames = map[profile][]string{
-	goCLI:  {"build-and-test / build", "build-and-test / test", "lint / lint"},
-	python: {"python"}, swift: {"swift"}, typescript: {"typescript"}, nix: {"nix"},
+	goCLI:   {"build-and-test / build", "build-and-test / test", "lint / lint"},
 	rustCLI: {"build", "test", "clippy", "format", "docs"},
+	python:  {"python"}, swift: {"swift"}, typescript: {"typescript"}, nix: {"nix"},
 }
 
 func (c config) ruleset(project profile) object {
@@ -30,6 +30,10 @@ func (c config) ruleset(project profile) object {
 }
 
 func (c config) configure(repo string, project profile, audit, preview bool) error {
+	return c.configureWithCI(repo, project, audit, preview, true)
+}
+
+func (c config) configureWithCI(repo string, project profile, audit, preview, ciReady bool) error {
 	path := "repos/" + repo
 	var current object
 	if err := api("GET", path, nil, &current); err != nil {
@@ -67,33 +71,35 @@ func (c config) configure(repo string, project profile, audit, preview bool) err
 		}
 	}
 	desired := c.ruleset(project)
-	if audit || preview {
-		if method == "POST" {
-			fmt.Println("missing Tachyon ruleset")
-			drift = true
-		} else {
-			var got object
-			if err := api("GET", url, nil, &got); err != nil {
-				return err
-			}
-			for _, key := range []string{"target", "enforcement", "conditions", "rules"} {
-				if !contains(got[key], desired[key]) {
-					fmt.Println("ruleset differs:", key)
-					drift = true
-				}
+	rulesDrift := method == "POST"
+	if rulesDrift {
+		fmt.Println("missing Tachyon ruleset")
+	} else {
+		var got object
+		if err := api("GET", url, nil, &got); err != nil {
+			return err
+		}
+		for _, key := range []string{"target", "enforcement", "conditions", "rules"} {
+			if !contains(got[key], desired[key]) {
+				rulesDrift = true
+				fmt.Println("ruleset differs:", key)
 			}
 		}
-		if preview && drift {
-			return nil
-		}
-		if drift {
+	}
+	if audit || preview || !rulesDrift {
+		if audit && (drift || rulesDrift) {
 			return fmt.Errorf("repository settings differ")
 		}
-		fmt.Println("GitHub settings match")
+		if !drift && !rulesDrift {
+			fmt.Println("GitHub settings match")
+		}
+		return nil
+	}
+	if !ciReady {
+		fmt.Println("merge the CI workflow and run apply again to require its checks")
 		return nil
 	}
 	if project != empty {
-
 		expected := project.ci()
 		if project.binary() {
 			data, err := templates.ReadFile(project.workflow("ci.yml"))
@@ -104,18 +110,13 @@ func (c config) configure(repo string, project profile, audit, preview bool) err
 		}
 		remote, err := command(nil, "gh", "api", path+"/contents/.github/workflows/ci.yml?ref=main", "-H", "Accept: application/vnd.github.raw+json")
 		if err != nil || remote != strings.TrimSpace(expected) {
-			// During bootstrap, main may still be awaiting its first CI pull request.
-			sha, e := command(nil, "git", "rev-parse", "HEAD")
-			if e != nil {
-				return e
-			}
 			var runs struct {
 				Checks []struct {
 					Name, Conclusion string
 					App              struct{ ID int }
 				} `json:"check_runs"`
 			}
-			if e := api("GET", path+"/commits/"+sha+"/check-runs", nil, &runs); e != nil {
+			if e := api("GET", path+"/commits/main/check-runs", nil, &runs); e != nil {
 				return e
 			}
 			passed := map[string]bool{}
