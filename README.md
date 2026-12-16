@@ -30,6 +30,13 @@ tachyon apply  # update GitHub settings and the Tachyon ruleset
 
 By default, `new` and `apply` enable **Always suggest updating pull request branches**, **Allow auto-merge**, and **Automatically delete head branches**. `audit` checks against your configured preferences.
 
+Audit a remote repository or all repositories for an owner:
+
+```sh
+tachyon audit --owner ch55secake
+tachyon audit ch55secake/example
+```
+
 ## Profiles
 
 | Flag | Detected by | Starter |

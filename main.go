@@ -17,7 +17,7 @@ var templates embed.FS
 
 const usage = `tachyon new [[owner/]name] [profile] [--description TEXT] [--public | --private] [--secrets | --no-secrets] [--dry-run]
 tachyon init [profile] [--dry-run]
-tachyon audit
+tachyon audit [owner/name | --owner OWNER]
 tachyon apply [--secrets] [--dry-run]
 tachyon secrets <set|status|remove> [RELEASE_PLEASE_TOKEN|HOMEBREW_TAP_TOKEN]
 
@@ -91,6 +91,9 @@ func run(args []string) error {
 	if err != nil {
 		return err
 	}
+	if action == "audit" && len(args) == 3 && args[1] == "--owner" {
+		return cfg.auditOwner(args[2])
+	}
 	if action == "new" && (len(args) == 1 || len(args) == 2 && args[1] == "--dry-run") {
 		options, err := cfg.prompt(os.Stdin, os.Stdout)
 		if err != nil {
@@ -129,7 +132,7 @@ func run(args []string) error {
 			}
 			visibility = a
 		default:
-			if action != "new" || repo != "" || strings.HasPrefix(a, "-") {
+			if (action == "init" || action == "apply") || repo != "" || strings.HasPrefix(a, "-") {
 				return fmt.Errorf("unexpected argument %q", a)
 			}
 			repo = a
@@ -140,6 +143,12 @@ func run(args []string) error {
 		skipSecrets && secrets || preview && action == "audit" ||
 		secrets && (project == empty || action != "new" && action != "apply") {
 		return fmt.Errorf("invalid options\n%s", usage)
+	}
+	if action == "audit" && repo != "" {
+		if !validRepo.MatchString(repo) || secrets {
+			return fmt.Errorf("expected owner/name; provision secrets from a local checkout")
+		}
+		return cfg.auditRemote(repo)
 	}
 	if action == "new" {
 		if !strings.Contains(repo, "/") {
