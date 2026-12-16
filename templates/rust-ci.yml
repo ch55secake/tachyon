@@ -1,0 +1,28 @@
+name: CI
+on:
+  pull_request:
+  workflow_call:
+permissions:
+  contents: read
+jobs:
+  rust:
+    name: ${{ matrix.check }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - check: build
+            args: build --all-targets
+          - check: test
+            args: test
+          - check: clippy
+            args: clippy --all-targets -- -D warnings
+          - check: format
+            args: fmt --all -- --check
+          - check: docs
+            args: doc --no-deps
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - run: rustup toolchain install stable --profile minimal --component rustfmt,clippy
+      - run: cargo +stable ${{ matrix.args }}
