@@ -69,8 +69,8 @@ func loadConfig() (config, error) {
 		return c, fmt.Errorf("%s: invalid owner", path)
 	case c.Visibility != "public" && c.Visibility != "private":
 		return c, fmt.Errorf("%s: expected public or private visibility", path)
-	case c.Profile != goCLI && c.Profile != rustCLI && c.Profile != empty:
-		return c, fmt.Errorf("%s: expected go, rust or empty profile", path)
+	case !c.Profile.valid():
+		return c, fmt.Errorf("%s: unknown profile", path)
 	case c.Protection.Approvals < 0 || c.Protection.Approvals > 10:
 		return c, fmt.Errorf("%s: approvals must be 0–10", path)
 	}

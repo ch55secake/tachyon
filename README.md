@@ -27,7 +27,19 @@ tachyon apply  # update GitHub settings and the Tachyon ruleset
 
 By default, `new` and `apply` enable **Always suggest updating pull request branches**, **Allow auto-merge**, and **Automatically delete head branches**. `audit` checks against your configured preferences.
 
-`init`, `audit` and `apply` detect `go.mod` or `Cargo.toml`. Go releases expect a single executable at the module root. Rust releases expect a binary named after the repository. Publish the generated workflows before applying required checks. `--empty` skips language files and workflows.
+## Profiles
+
+| Flag | Detected by | Starter |
+| --- | --- | --- |
+| `--go` | `go.mod` | Go CLI with Release Please |
+| `--rust` | `Cargo.toml` | Cargo CLI with Release Please |
+| `--python` | `pyproject.toml` | Python package with a console script |
+| `--swift` | `Package.swift` | SwiftPM executable |
+| `--typescript` | `package.json` | npm CLI with TypeScript |
+| `--nix` | `flake.nix` | Runnable flake |
+| `--empty` | No manifest | Repository files only |
+
+Go releases expect a single executable at the module root. Rust releases expect a binary named after the repository. The other language profiles include CI without binary publishing.
 
 ## Configuration
 
@@ -36,7 +48,7 @@ Set any of these defaults in `~/.config/tachyon/config.toml` (or `$XDG_CONFIG_HO
 ```toml
 owner = "ch55secake"
 visibility = "public"
-profile = "go" # go, rust or empty
+profile = "go" # profile flag without the leading --
 
 [github]
 allow_update_branch = true
