@@ -13,7 +13,10 @@ gh auth login
 tachyon new my-tool --go --cli
 tachyon new my-rust-tool --rust --cli
 tachyon new my-org/example --empty --private
+tachyon new
 ```
+
+Run `tachyon new` without a name for guided setup. Use `--description "..."` with a name to set the GitHub description and README introduction. Generated READMEs include installation and usage examples for the selected profile.
 
 `new` defaults to a public Go CLI under `ch55secake`. It clones into a new directory, pushes the initial commit to `main`, then configures GitHub. Private repository rules require a supporting GitHub plan.
 

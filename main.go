@@ -15,7 +15,7 @@ import (
 //go:embed templates/*
 var templates embed.FS
 
-const usage = `tachyon new [owner/]name [profile] [--public | --private] [--secrets | --no-secrets] [--dry-run]
+const usage = `tachyon new [[owner/]name] [profile] [--description TEXT] [--public | --private] [--secrets | --no-secrets] [--dry-run]
 tachyon init [profile] [--dry-run]
 tachyon audit
 tachyon apply [--secrets] [--dry-run]
@@ -91,12 +91,25 @@ func run(args []string) error {
 	if err != nil {
 		return err
 	}
-	repo, visibility := "", ""
+	if action == "new" && (len(args) == 1 || len(args) == 2 && args[1] == "--dry-run") {
+		options, err := cfg.prompt(os.Stdin, os.Stdout)
+		if err != nil {
+			return err
+		}
+		args = append(args, options...)
+	}
+	repo, visibility, description := "", "", ""
 	var project profile
 	var cli, secrets, skipSecrets, preview bool
 	for i := 1; i < len(args); i++ {
 		a := args[i]
 		switch a {
+		case "--description":
+			if action != "new" || i+1 >= len(args) {
+				return fmt.Errorf("expected --description TEXT with new")
+			}
+			i++
+			description = args[i]
 		case "--go", "--rust", "--python", "--swift", "--typescript", "--nix", "--empty":
 			if project != "" || action == "audit" || action == "apply" {
 				return fmt.Errorf("invalid options\n%s", usage)
@@ -184,7 +197,7 @@ func run(args []string) error {
 	if action == "new" {
 		if preview {
 			fmt.Println("would create", repo, visibility, project)
-			files, err := cfg.files(repo, project, func(string) bool { return false })
+			files, err := cfg.files(repo, project, description, func(string) bool { return false })
 			if err != nil {
 				return err
 			}
@@ -198,6 +211,9 @@ func run(args []string) error {
 			return nil
 		}
 		create := []string{"repo", "create", repo, visibility, "--clone"}
+		if description != "" {
+			create = append(create, "--description", description)
+		}
 		if err := mustRun("gh", create...); err != nil {
 			return err
 		}
@@ -209,7 +225,7 @@ func run(args []string) error {
 		}
 	}
 	if action != "apply" {
-		files, err := cfg.files(repo, project, localFile)
+		files, err := cfg.files(repo, project, description, localFile)
 		if err != nil {
 			return err
 		}
@@ -256,9 +272,9 @@ func (p profile) workflow(name string) string {
 	return "templates/" + name
 }
 
-func (c config) files(repo string, project profile, has func(string) bool) (map[string]string, error) {
+func (c config) files(repo string, project profile, description string, has func(string) bool) (map[string]string, error) {
 	files := map[string]string{
-		"README.md":                        "# " + filepath.Base(repo) + "\n",
+		"README.md":                        c.readme(repo, project, description),
 		"AGENTS.md":                        "Use Conventional Commits. Follow the PR template without adding validation details. Keep the README focused on installation and usage.\n",
 		".github/pull_request_template.md": "## Description\n\n## Changes in this pull request\n",
 		".github/dependabot.yml":           "version: 2\nupdates:\n",
