@@ -63,7 +63,7 @@ func (c config) prompt(in io.Reader, out io.Writer) ([]string, error) {
 	return []string{answers[0], "--" + answers[1], "--" + answers[2], "--description", answers[3]}, nil
 }
 
-func (c config) readme(repo string, p profile, description string) string {
+func (c config) readme(repo string, p profile, description string, brew bool) string {
 	name := filepath.Base(repo)
 	s := "# " + name + "\n"
 	if description != "" {
@@ -79,6 +79,10 @@ func (c config) readme(repo string, p profile, description string) string {
 		install = "python3 -m pip install ."
 	case typescript:
 		install = "npm install\nnpm run build"
+	}
+	if brew {
+		install = "brew install " + c.tapName() + "/" + name
+		run = name
 	}
 	return s + strings.ReplaceAll("\n## Installation\n\n```sh\n"+install+"\n```\n\n## Usage\n\n```sh\n"+run+"\n```\n", "__NAME__", name)
 }

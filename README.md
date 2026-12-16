@@ -79,11 +79,27 @@ require_up_to_date = true
 [integrations]
 nova = true
 izanami = true
+
+[homebrew]
+enabled = true
+tap = "ch55secake/homebrew-tap"
 ```
 
 Owner, visibility and profile apply to `new` only. Override them with `tachyon new other-org/tool --private --rust` or `--public`, `--go` and `--empty`. Add `--dry-run` to `new`, `init` or `apply` to preview changes without writing files, reading Keychain or modifying GitHub.
 
-The integrations are opt-in. Nova adds tool requirements in `nova.toml` and artifact retrieval for Go, Rust, Python and TypeScript. Izanami adds inspections for Go and Rust pull requests and pushes to `main`.
+The integrations and automatic Homebrew registration are opt-in. Nova adds tool requirements in `nova.toml` and artifact retrieval for Go, Rust, Python and TypeScript. Izanami adds inspections for Go and Rust pull requests and pushes to `main`.
+
+## Homebrew
+
+```sh
+tachyon new my-tool --rust --homebrew
+tachyon homebrew init --dry-run
+tachyon homebrew init
+```
+
+Automatic registration applies to public Go and Rust CLIs under your configured owner. Use `--no-homebrew` to skip registration. Use lowercase, hyphen-separated repository names. `homebrew init` registers an existing public CLI from its checkout.
+
+Merge the tap PR before publishing. Its `update-<binary>.yml` workflow generates the formula from all four GitHub archive digests and opens a formula update PR. Tachyon's Go and Rust release workflows dispatch it with `HOMEBREW_TAP_TOKEN`. For an existing compatible release, run `gh workflow run update-my-tool.yml -R ch55secake/homebrew-tap` after the tap PR merges.
 
 ## Release secrets
 
