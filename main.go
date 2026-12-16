@@ -319,6 +319,14 @@ func (c config) files(repo string, project profile, description string, has func
 		}
 		files[".github/workflows/ci.yml"] = project.ci()
 	}
+	if project != empty {
+		if c.Integrations.Nova {
+			files["nova.toml"] = project.nova(filepath.Base(repo))
+		}
+		if c.Integrations.Izanami && project.binary() {
+			files[".github/workflows/izanami.yml"] = izanamiWorkflow
+		}
+	}
 	for _, e := range ecosystems {
 		files[".github/dependabot.yml"] += "  - package-ecosystem: " + e + "\n    directory: /\n    schedule:\n      interval: weekly\n"
 	}

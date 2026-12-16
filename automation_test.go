@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/BurntSushi/toml"
 )
 
 func TestGuidedCreation(t *testing.T) {
@@ -22,6 +24,8 @@ func TestGuidedCreation(t *testing.T) {
 
 func TestProjectProfiles(t *testing.T) {
 	c := defaults()
+	c.Integrations.Izanami = true
+	c.Integrations.Nova = true
 	for p := range profiles {
 		t.Run(string(p), func(t *testing.T) {
 			t.Chdir(t.TempDir())
@@ -34,6 +38,16 @@ func TestProjectProfiles(t *testing.T) {
 			}
 			if detectProfile() != p {
 				t.Fatal("wrong detected profile")
+			}
+			if _, ok := files[".github/workflows/izanami.yml"]; ok != p.binary() {
+				t.Fatal("incorrect inspection coverage")
+			}
+			var nova struct {
+				Requirements struct{ Tools []string }
+				Artifacts    []struct{ Command, Paths []string }
+			}
+			if _, err := toml.Decode(files["nova.toml"], &nova); err != nil || len(nova.Requirements.Tools) != 1 {
+				t.Fatal("invalid nova.toml", err)
 			}
 			if os.Getenv("TACHYON_SMOKE") == "" {
 				return
@@ -52,6 +66,10 @@ func TestProjectProfiles(t *testing.T) {
 			}
 			args := strings.Fields(strings.ReplaceAll(profiles[p].build, "__NAME__", "my-tool"))
 			output := strings.ReplaceAll(profiles[p].output, "__NAME__", "my-tool")
+			if p != swift && p != nix {
+				args = nova.Artifacts[0].Command
+				output = nova.Artifacts[0].Paths[0]
+			}
 			if err := mustRun(args[0], args[1:]...); err != nil {
 				t.Fatal(err)
 			}
