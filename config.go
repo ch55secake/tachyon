@@ -96,7 +96,7 @@ func (c config) automatic(repo string, p profile) bool {
 }
 
 func (c config) tokens(preview bool) (map[string]string, error) {
-	sources := map[string]string{"RELEASE_PLEASE_TOKEN": c.Secrets.Release, "HOMEBREW_TAP_TOKEN": c.Secrets.Tap}
+	sources := map[string]string{releaseToken: c.Secrets.Release, tapToken: c.Secrets.Tap}
 	explicit := c.Secrets.Release != "" || c.Secrets.Tap != ""
 	values := map[string]string{}
 	for name, source := range sources {
@@ -112,9 +112,9 @@ func (c config) tokens(preview bool) (map[string]string, error) {
 		value := os.Getenv(name)
 		if source == "keychain" {
 			var err error
-			value, err = command(nil, "/usr/bin/security", "find-generic-password", "-s", "tachyon", "-a", name, "-w")
+			value, err = command(nil, securityPath, "find-generic-password", "-s", "tachyon", "-a", name, "-w")
 			if err != nil {
-				return nil, err
+				return nil, fmt.Errorf("cannot read %s; run `tachyon secrets set %s`: %w", name, name, err)
 			}
 		}
 		if value != "" {
