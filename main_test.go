@@ -8,6 +8,14 @@ import (
 	"testing"
 )
 
+func scaffold(repo string, project profile, readOnly bool) (bool, error) {
+	files, err := defaults().files(repo, project, localFile)
+	if err != nil {
+		return false, err
+	}
+	return writeFiles(files, readOnly)
+}
+
 func TestRustBootstrap(t *testing.T) {
 	t.Chdir(t.TempDir())
 	if _, err := scaffold("example/my-tool", rustCLI, false); err != nil {

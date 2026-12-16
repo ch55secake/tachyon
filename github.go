@@ -9,7 +9,8 @@ import (
 type object = map[string]any
 
 var checkNames = map[profile][]string{
-	goCLI:   {"build-and-test / build", "build-and-test / test", "lint / lint"},
+	goCLI:  {"build-and-test / build", "build-and-test / test", "lint / lint"},
+	python: {"python"}, swift: {"swift"}, typescript: {"typescript"}, nix: {"nix"},
 	rustCLI: {"build", "test", "clippy", "format", "docs"},
 }
 
@@ -92,12 +93,17 @@ func (c config) configure(repo string, project profile, audit, preview bool) err
 		return nil
 	}
 	if project != empty {
-		data, err := templates.ReadFile(project.workflow("ci.yml"))
-		if err != nil {
-			return err
+
+		expected := project.ci()
+		if project.binary() {
+			data, err := templates.ReadFile(project.workflow("ci.yml"))
+			if err != nil {
+				return err
+			}
+			expected = string(data)
 		}
 		remote, err := command(nil, "gh", "api", path+"/contents/.github/workflows/ci.yml?ref=main", "-H", "Accept: application/vnd.github.raw+json")
-		if err != nil || remote != strings.TrimSpace(string(data)) {
+		if err != nil || remote != strings.TrimSpace(expected) {
 			// During bootstrap, main may still be awaiting its first CI pull request.
 			sha, e := command(nil, "git", "rev-parse", "HEAD")
 			if e != nil {

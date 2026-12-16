@@ -71,7 +71,7 @@ release_please = "keychain"`)
 func TestInvalidConfig(t *testing.T) {
 	for _, text := range []string{
 		`visiblity = "private"`, `visibility = "internal"`, `owner = "a/b"`,
-		`profile = "python"`, `protection.approvals = 11`, `secrets.automatic = true`,
+		`profile = "unknown"`, `protection.approvals = 11`, `secrets.automatic = true`,
 		`secrets.release_please = "literal"`,
 	} {
 		writeConfig(t, text)
