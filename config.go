@@ -10,10 +10,14 @@ import (
 )
 
 type config struct {
-	Owner      string  `toml:"owner"`
-	Visibility string  `toml:"visibility"`
-	Profile    profile `toml:"profile"`
-	GitHub     struct {
+	Owner        string  `toml:"owner"`
+	Visibility   string  `toml:"visibility"`
+	Profile      profile `toml:"profile"`
+	Integrations struct {
+		Nova    bool `toml:"nova"`
+		Izanami bool `toml:"izanami"`
+	} `toml:"integrations"`
+	GitHub struct {
 		Update   bool `toml:"allow_update_branch"`
 		Merge    bool `toml:"allow_auto_merge"`
 		Delete   bool `toml:"delete_branch_on_merge"`

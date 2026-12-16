@@ -83,6 +83,17 @@ func (c config) readme(repo string, p profile, description string) string {
 	return s + strings.ReplaceAll("\n## Installation\n\n```sh\n"+install+"\n```\n\n## Usage\n\n```sh\n"+run+"\n```\n", "__NAME__", name)
 }
 
+func (p profile) nova(name string) string {
+	spec := profiles[p]
+	args := strings.Fields(strings.ReplaceAll(spec.build, "__NAME__", name))
+	requirements := fmt.Sprintf("[requirements]\ntools = [%q]\n", args[0])
+	// Nova rejects symlink components such as result and .build/release.
+	if p == nix || p == swift {
+		return requirements
+	}
+	return requirements + fmt.Sprintf("\n[[artifacts]]\ncommand = [\"%s\"]\npaths = [%q]\n", strings.Join(args, `", "`), strings.ReplaceAll(spec.output, "__NAME__", name))
+}
+
 func addStarter(files map[string]string, p profile, name string) {
 	switch p {
 	case python:
@@ -143,6 +154,18 @@ let package = Package(
 `, "__NAME__", name)
 	}
 }
+
+const izanamiWorkflow = `name: Izanami
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  inspect:
+    uses: ch55secake/cheesecake-factory/.github/workflows/izanami.yml@8792a9604331f9ebb844c4f31473c0e6d5862c25
+`
 
 func (p profile) ci() string {
 	runner := "ubuntu-latest"

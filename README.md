@@ -64,9 +64,15 @@ has_projects = false
 approvals = 0
 require_conversation_resolution = true
 require_up_to_date = true
+
+[integrations]
+nova = true
+izanami = true
 ```
 
 Owner, visibility and profile apply to `new` only. Override them with `tachyon new other-org/tool --private --rust` or `--public`, `--go` and `--empty`. Add `--dry-run` to `new`, `init` or `apply` to preview changes without writing files, reading Keychain or modifying GitHub.
+
+The integrations are opt-in. Nova adds tool requirements in `nova.toml` and artifact retrieval for Go, Rust, Python and TypeScript. Izanami adds inspections for Go and Rust pull requests and pushes to `main`.
 
 ## Release secrets
 
