@@ -21,6 +21,16 @@ jobs:
         with:
           token: ${{ secrets.RELEASE_PLEASE_TOKEN }}
           release-type: rust
+      - name: Show only the release notes in the PR
+        if: steps.release.outputs.prs_created == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ steps.release.outputs.pr }}
+        run: |
+          jq -e '{body: (.body
+            | sub("^:robot: [^\n]*"; "<!-- release-please: start -->")
+            | sub("This PR was generated with \\[Release Please\\][^\n]*$"; "<!-- release-please: end -->"))}' <<< "$PR" |
+            gh api --method PATCH "repos/$GITHUB_REPOSITORY/pulls/$(jq -r .number <<< "$PR")" --input - --silent
   build:
     needs: version
     if: needs.version.outputs.created == 'true'
