@@ -3,8 +3,80 @@ package main
 import (
 	"encoding/json"
 	"os"
+	"os/exec"
+	"strings"
 	"testing"
 )
+
+func TestRustBootstrap(t *testing.T) {
+	t.Chdir(t.TempDir())
+	if _, err := scaffold("example/my-tool", rustCLI, false); err != nil {
+		t.Fatal(err)
+	}
+	if detectProfile() != rustCLI {
+		t.Fatal("Cargo.toml not detected")
+	}
+	if missing, err := scaffold("example/my-tool", detectProfile(), true); missing || err != nil {
+		t.Fatal("unexpected drift", err)
+	}
+	ci, err := os.ReadFile(".github/workflows/ci.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, check := range checkNames[rustCLI] {
+		if !strings.Contains(string(ci), "check: "+check+"\n") {
+			t.Errorf("missing required job %s", check)
+		}
+	}
+	if _, err := exec.LookPath("cargo"); err == nil {
+		out, err := command(nil, "cargo", "run", "--offline", "--bin", "my-tool")
+		if err != nil || out != "my-tool" {
+			t.Fatalf("generated CLI: %q, %v", out, err)
+		}
+	}
+}
+
+func TestApplyDefaultsAndSecrets(t *testing.T) {
+	dir := t.TempDir()
+	t.Chdir(dir)
+	t.Setenv("PATH", dir+":"+os.Getenv("PATH"))
+	t.Setenv("RELEASE_PLEASE_TOKEN", "sample-value")
+	t.Setenv("HOMEBREW_TAP_TOKEN", "")
+	if err := mustRun("git", "init", "-q"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := scaffold("example/tool", rustCLI, false); err != nil {
+		t.Fatal(err)
+	}
+	const gh = `#!/bin/sh
+case "$*" in
+  "repo view "*) echo example/tool ;;
+  "secret set RELEASE_PLEASE_TOKEN --repo example/tool") cat > secret ;;
+  "api -X GET repos/example/tool") echo '{"default_branch":"main","allow_auto_merge":true,"delete_branch_on_merge":true,"has_wiki":false,"has_projects":false,"allow_update_branch":false}' ;;
+  "api -X GET repos/example/tool/rulesets"*) echo '[]' ;;
+  "api -X PATCH repos/example/tool --input -") cat > settings ;;
+  "api repos/example/tool/contents/"*) cat .github/workflows/ci.yml ;;
+  "api -X POST repos/example/tool/rulesets --input -") cat > rules ;;
+  *) exit 1 ;;
+esac
+`
+	if err := os.WriteFile("gh", []byte(gh), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := run([]string{"apply", "--secrets"}); err != nil {
+		t.Fatal(err)
+	}
+	if b, err := os.ReadFile("secret"); err != nil || string(b) != "sample-value" {
+		t.Fatal("secret missing from stdin")
+	}
+	b, err := os.ReadFile("settings")
+	var settings object
+	if err != nil || json.Unmarshal(b, &settings) != nil || !contains(settings, object{
+		"allow_update_branch": true, "allow_auto_merge": true, "delete_branch_on_merge": true,
+	}) {
+		t.Fatal("missing pull request defaults")
+	}
+}
 
 func TestBootstrap(t *testing.T) {
 	t.Chdir(t.TempDir())
@@ -12,7 +84,7 @@ func TestBootstrap(t *testing.T) {
 		t.Fatal(err)
 	}
 	for range 2 {
-		if _, err := scaffold("example/tool", true, false); err != nil {
+		if _, err := scaffold("example/tool", goCLI, false); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -22,13 +94,13 @@ func TestBootstrap(t *testing.T) {
 	if err := mustRun("go", "build", "-o", "tool", "."); err != nil {
 		t.Fatal(err)
 	}
-	if missing, err := scaffold("example/tool", true, true); err != nil || missing {
+	if missing, err := scaffold("example/tool", goCLI, true); err != nil || missing {
 		t.Fatal("unexpected drift", err)
 	}
 }
 
 func TestRequiredChecks(t *testing.T) {
-	wanted := ruleset(true)
+	wanted := ruleset(goCLI)
 	data, err := json.Marshal(wanted)
 	if err != nil {
 		t.Fatal(err)
@@ -37,7 +109,7 @@ func TestRequiredChecks(t *testing.T) {
 	if err := json.Unmarshal(data, &got); err != nil {
 		t.Fatal(err)
 	}
-	if !contains(got, wanted) || contains(got, ruleset(false)) {
+	if !contains(got, wanted) || contains(got, ruleset(empty)) || contains(got, ruleset(rustCLI)) {
 		t.Fatal("failed to distinguish check policies")
 	}
 }

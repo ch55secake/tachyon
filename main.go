@@ -15,10 +15,10 @@ import (
 //go:embed templates/*
 var templates embed.FS
 
-const usage = `tachyon new [owner/]name [--go --cli | --empty] [--private]
-tachyon init [--go --cli | --empty]
+const usage = `tachyon new [owner/]name [--go | --rust | --empty] [--cli] [--private] [--secrets]
+tachyon init [--go | --rust | --empty] [--cli]
 tachyon audit
-tachyon apply
+tachyon apply [--secrets]
 
 Run init, audit and apply from the repository root. Requires git and gh.`
 
@@ -51,6 +51,25 @@ func mustRun(name string, args ...string) error {
 }
 
 var validRepo = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9][A-Za-z0-9_.-]*$`)
+var rustName = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_-]*$`)
+
+type profile string
+
+const (
+	goCLI   profile = "go"
+	rustCLI profile = "rust"
+	empty   profile = "empty"
+)
+
+func detectProfile() profile {
+	if _, err := os.Stat("go.mod"); err == nil {
+		return goCLI
+	}
+	if _, err := os.Stat("Cargo.toml"); err == nil {
+		return rustCLI
+	}
+	return empty
+}
 
 func run(args []string) error {
 	if len(args) == 0 || args[0] == "--help" || args[0] == "-h" {
@@ -66,13 +85,19 @@ func run(args []string) error {
 		return fmt.Errorf("unknown command\n%s", usage)
 	}
 	repo, visibility := "", "--public"
-	empty, goProject := false, false
+	var project profile
+	var cli, secrets bool
 	for _, a := range args[1:] {
 		switch a {
-		case "--go", "--cli":
-			goProject = true
-		case "--empty":
-			empty = true
+		case "--go", "--rust", "--empty":
+			if project != "" || action == "audit" || action == "apply" {
+				return fmt.Errorf("invalid options\n%s", usage)
+			}
+			project = profile(a[2:])
+		case "--cli":
+			cli = true
+		case "--secrets":
+			secrets = true
 		case "--private":
 			visibility = a
 		default:
@@ -82,8 +107,13 @@ func run(args []string) error {
 			repo = a
 		}
 	}
-	if empty && goProject || action != "new" && visibility == "--private" || (action == "apply" || action == "audit") && len(args) > 1 {
+	if cli && (project == empty || action == "apply" || action == "audit") ||
+		action != "new" && visibility == "--private" ||
+		secrets && (project == empty || action != "new" && action != "apply") {
 		return fmt.Errorf("invalid options\n%s", usage)
+	}
+	if secrets && os.Getenv("RELEASE_PLEASE_TOKEN") == "" && os.Getenv("HOMEBREW_TAP_TOKEN") == "" {
+		return fmt.Errorf("--secrets requires RELEASE_PLEASE_TOKEN or HOMEBREW_TAP_TOKEN")
 	}
 	if action == "new" {
 		if !strings.Contains(repo, "/") {
@@ -93,6 +123,12 @@ func run(args []string) error {
 			return fmt.Errorf("expected [owner/]name")
 		}
 		dir := filepath.Base(repo)
+		if project == "" {
+			project = goCLI
+		}
+		if project == rustCLI && !rustName.MatchString(dir) {
+			return fmt.Errorf("invalid Rust package name: %s", dir)
+		}
 		if _, err := os.Lstat(dir); !os.IsNotExist(err) {
 			return fmt.Errorf("%s already exists or is inaccessible", dir)
 		}
@@ -118,15 +154,31 @@ func run(args []string) error {
 		if err != nil || root != "" {
 			return fmt.Errorf("run from the repository root")
 		}
+		if project == "" {
+			project = detectProfile()
+			if cli && project == empty {
+				project = goCLI
+			}
+		}
 	}
-	_, err := os.Stat("go.mod")
-	goProject = !empty && (goProject || err == nil || action == "new")
-	missing, err := scaffold(repo, goProject, action == "audit" || action == "apply")
+	missing, err := scaffold(repo, project, action == "audit" || action == "apply")
 	if err != nil {
 		return err
 	}
 	if action == "init" {
 		return nil
+	}
+	if secrets {
+		if project == empty {
+			return fmt.Errorf("--secrets requires a Go or Rust project")
+		}
+		for _, name := range []string{"RELEASE_PLEASE_TOKEN", "HOMEBREW_TAP_TOKEN"} {
+			if value := os.Getenv(name); value != "" {
+				if _, err := command([]byte(value), "gh", "secret", "set", name, "--repo", repo); err != nil {
+					return err
+				}
+			}
+		}
 	}
 	if action == "new" {
 		for _, cmd := range [][]string{{"add", "--", "."}, {"commit", "-m", "chore: initialise repository"}, {"push", "-u", "origin", "main"}} {
@@ -135,7 +187,7 @@ func run(args []string) error {
 			}
 		}
 	}
-	if err := configure(repo, goProject, action == "audit"); err != nil {
+	if err := configure(repo, project, action == "audit"); err != nil {
 		return err
 	}
 	if missing && action == "audit" {
@@ -144,7 +196,14 @@ func run(args []string) error {
 	return nil
 }
 
-func scaffold(repo string, goProject, readOnly bool) (bool, error) {
+func (p profile) workflow(name string) string {
+	if p == rustCLI {
+		return "templates/rust-" + name
+	}
+	return "templates/" + name
+}
+
+func scaffold(repo string, project profile, readOnly bool) (bool, error) {
 	files := map[string]string{
 		"README.md":                        "# " + filepath.Base(repo) + "\n",
 		"AGENTS.md":                        "Use Conventional Commits. Follow the PR template without adding validation details. Keep the README focused on installation and usage.\n",
@@ -153,14 +212,28 @@ func scaffold(repo string, goProject, readOnly bool) (bool, error) {
 		".gitignore":                       ".DS_Store\n.env\n/bin/\n",
 	}
 	ecosystems := []string{"github-actions"}
-	if goProject {
+	switch project {
+	case rustCLI:
+		name := filepath.Base(repo)
+		ecosystems = append(ecosystems, "cargo")
+		files[".gitignore"] += "/target/\n"
+		files["Cargo.toml"] = fmt.Sprintf("[package]\nname = %q\nversion = \"0.1.0\"\nedition = \"2024\"\n", name)
+		if _, err := os.Stat("Cargo.toml"); os.IsNotExist(err) {
+			if !rustName.MatchString(name) {
+				return false, fmt.Errorf("invalid Rust package name: %s", name)
+			}
+			files["src/main.rs"] = "fn main() {\n    println!(\"{}\", env!(\"CARGO_PKG_NAME\"));\n}\n"
+		}
+	case goCLI:
 		ecosystems = append(ecosystems, "gomod")
 		files["go.mod"] = "module github.com/" + repo + "\n\ngo 1.26\n"
 		if _, err := os.Stat("go.mod"); os.IsNotExist(err) {
 			files["main.go"] = "package main\n\nimport \"fmt\"\n\nfunc main() { fmt.Println(\"" + filepath.Base(repo) + "\") }\n"
 		}
+	}
+	if project != empty {
 		for _, name := range []string{"ci.yml", "release.yml"} {
-			data, err := templates.ReadFile("templates/" + name)
+			data, err := templates.ReadFile(project.workflow(name))
 			if err != nil {
 				return false, err
 			}

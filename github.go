@@ -8,16 +8,19 @@ import (
 
 type object = map[string]any
 
-var checkNames = []string{"build-and-test / build", "build-and-test / test", "lint / lint"}
+var checkNames = map[profile][]string{
+	goCLI:   {"build-and-test / build", "build-and-test / test", "lint / lint"},
+	rustCLI: {"build", "test", "clippy", "format", "docs"},
+}
 
-func ruleset(goProject bool) object {
+func ruleset(project profile) object {
 	rules := []object{
 		{"type": "deletion"}, {"type": "non_fast_forward"},
 		{"type": "pull_request", "parameters": object{"required_approving_review_count": 0, "dismiss_stale_reviews_on_push": true, "require_code_owner_review": false, "require_last_push_approval": false, "required_review_thread_resolution": true}},
 	}
-	if goProject {
+	if project != empty {
 		checks := []object{}
-		for _, name := range checkNames {
+		for _, name := range checkNames[project] {
 			checks = append(checks, object{"context": name, "integration_id": 15368})
 		}
 		rules = append(rules, object{"type": "required_status_checks", "parameters": object{"strict_required_status_checks_policy": true, "required_status_checks": checks}})
@@ -25,7 +28,7 @@ func ruleset(goProject bool) object {
 	return object{"name": "Tachyon", "target": "branch", "enforcement": "active", "conditions": object{"ref_name": object{"include": []string{"~DEFAULT_BRANCH"}, "exclude": []string{}}}, "rules": rules}
 }
 
-func configure(repo string, goProject, audit bool) error {
+func configure(repo string, project profile, audit bool) error {
 	path := "repos/" + repo
 	var current object
 	if err := api("GET", path, nil, &current); err != nil {
@@ -34,7 +37,7 @@ func configure(repo string, goProject, audit bool) error {
 	if current["default_branch"] != "main" {
 		return fmt.Errorf("expected main as default branch")
 	}
-	settings := object{"delete_branch_on_merge": true, "has_wiki": false, "has_projects": false, "allow_auto_merge": true}
+	settings := object{"allow_update_branch": true, "delete_branch_on_merge": true, "has_wiki": false, "has_projects": false, "allow_auto_merge": true}
 	drift := false
 	for k, v := range settings {
 		if current[k] != v {
@@ -62,7 +65,7 @@ func configure(repo string, goProject, audit bool) error {
 			break
 		}
 	}
-	desired := ruleset(goProject)
+	desired := ruleset(project)
 	if audit {
 		if method == "POST" {
 			fmt.Println("missing Tachyon ruleset")
@@ -85,8 +88,8 @@ func configure(repo string, goProject, audit bool) error {
 		fmt.Println("GitHub settings match")
 		return nil
 	}
-	if goProject {
-		data, err := templates.ReadFile("templates/ci.yml")
+	if project != empty {
+		data, err := templates.ReadFile(project.workflow("ci.yml"))
 		if err != nil {
 			return err
 		}
@@ -112,7 +115,7 @@ func configure(repo string, goProject, audit bool) error {
 					passed[c.Name] = true
 				}
 			}
-			for _, name := range checkNames {
+			for _, name := range checkNames[project] {
 				if !passed[name] {
 					return fmt.Errorf("missing successful check: %s", name)
 				}
