@@ -25,10 +25,49 @@ tachyon audit  # check local files and GitHub settings
 tachyon apply  # update GitHub settings and the Tachyon ruleset
 ```
 
-`new` and `apply` enable **Always suggest updating pull request branches**, **Allow auto-merge**, and **Automatically delete head branches**. `audit` reports any of these settings that are off.
+By default, `new` and `apply` enable **Always suggest updating pull request branches**, **Allow auto-merge**, and **Automatically delete head branches**. `audit` checks against your configured preferences.
 
 `init`, `audit` and `apply` detect `go.mod` or `Cargo.toml`. Go releases expect a single executable at the module root. Rust releases expect a binary named after the repository. Publish the generated workflows before applying required checks. `--empty` skips language files and workflows.
 
-To copy release secrets from your environment into GitHub Actions, use `tachyon new my-tool --rust --secrets` or `tachyon apply --secrets`. This sets or replaces only the non-empty variables below, before the first push for new repositories.
+## Configuration
+
+Set any of these defaults in `~/.config/tachyon/config.toml` (or `$XDG_CONFIG_HOME/tachyon/config.toml`):
+
+```toml
+owner = "ch55secake"
+visibility = "public"
+profile = "go" # go, rust or empty
+
+[github]
+allow_update_branch = true
+allow_auto_merge = true
+delete_branch_on_merge = true
+has_wiki = false
+has_projects = false
+
+[protection]
+approvals = 0
+require_conversation_resolution = true
+require_up_to_date = true
+```
+
+Owner, visibility and profile apply to `new` only. Override them with `tachyon new other-org/tool --private --rust` or `--public`, `--go` and `--empty`. Add `--dry-run` to `new`, `init` or `apply` to preview changes without writing files, reading Keychain or modifying GitHub.
+
+## Release secrets
+
+Use `tachyon new my-tool --rust --secrets` or `tachyon apply --secrets` to set or replace GitHub Actions secrets. By default Tachyon copies whichever of the two environment variables below are non-empty.
 
 Set `RELEASE_PLEASE_TOKEN` with repository contents and pull request write access to enable release PRs. Merging one publishes macOS and Linux archives for arm64 and amd64. Set `HOMEBREW_TAP_TOKEN` with Actions write access after installing `update-<binary>.yml` in `ch55secake/homebrew-tap`.
+
+To provision secrets before the first push, append this section to the config above:
+
+```toml
+[secrets]
+automatic = true
+release_please = "env"
+homebrew_tap = "keychain"
+```
+
+Each source can be `env` or `keychain`. Once you specify sources, only listed tokens are copied and each is required. For macOS Keychain, create a generic password with service `tachyon` and the uppercase token name as its account. Keep token values out of TOML.
+
+Automatic provisioning applies only to new Go and Rust repositories under the explicitly configured owner. Use `--no-secrets` to skip it. Other owners and existing repositories require `--secrets`.
