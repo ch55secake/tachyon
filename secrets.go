@@ -32,14 +32,16 @@ func manageSecrets(args []string, security string, in io.Reader, out io.Writer) 
 	}
 	action := args[0]
 	if action == "remove" {
-		fmt.Fprintf(out, "Remove %s from the local Keychain? [y/N] ", strings.Join(names, " and "))
+		if _, err := fmt.Fprintf(out, "Remove %s from the local Keychain? [y/N] ", strings.Join(names, " and ")); err != nil {
+			return err
+		}
 		answer, err := bufio.NewReader(in).ReadString('\n')
 		if err != nil && err != io.EOF {
 			return err
 		}
 		if !strings.EqualFold(strings.TrimSpace(answer), "y") {
-			fmt.Fprintln(out, "Cancelled")
-			return nil
+			_, err := fmt.Fprintln(out, "Cancelled")
+			return err
 		}
 	}
 	for _, name := range names {
@@ -47,7 +49,9 @@ func manageSecrets(args []string, security string, in io.Reader, out io.Writer) 
 		var result string
 		switch action {
 		case "set":
-			fmt.Fprintln(out, "Set", name)
+			if _, err := fmt.Fprintln(out, "Set", name); err != nil {
+				return err
+			}
 			// A trailing -w asks security to prompt without echoing the password.
 			cmd = exec.Command(security, "add-generic-password", "-s", "tachyon", "-a", name, "-U", "-w")
 			cmd.Stdin, cmd.Stdout, cmd.Stderr = in, out, os.Stderr
@@ -66,11 +70,13 @@ func manageSecrets(args []string, security string, in io.Reader, out io.Writer) 
 			// security returns the low byte of errSecItemNotFound (-25300).
 			var exit *exec.ExitError
 			if action == "set" || !errors.As(err, &exit) || exit.ExitCode() != 44 {
-				return fmt.Errorf("Keychain %s %s: %w", action, name, err)
+				return fmt.Errorf("keychain %s %s: %w", action, name, err)
 			}
 			result = "missing"
 		}
-		fmt.Fprintf(out, "%s: %s\n", name, result)
+		if _, err := fmt.Fprintf(out, "%s: %s\n", name, result); err != nil {
+			return err
+		}
 	}
 	return nil
 }
