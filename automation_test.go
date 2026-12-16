@@ -79,3 +79,27 @@ func TestProjectProfiles(t *testing.T) {
 		})
 	}
 }
+
+func TestOwnerAuditContinuesAfterFailure(t *testing.T) {
+	dir := t.TempDir()
+	t.Chdir(dir)
+	t.Setenv("PATH", dir+":"+os.Getenv("PATH"))
+	t.Setenv("XDG_CONFIG_HOME", dir)
+	const gh = `#!/bin/sh
+case "$*" in
+  "repo list example "*) echo '[{"nameWithOwner":"example/empty"},{"nameWithOwner":"example/active"}]' ;;
+  "api -X GET repos/example/empty/commits/main") exit 1 ;;
+  "api -X GET repos/example/active/commits/main") echo '{"sha":"head","commit":{"tree":{"sha":"root"}}}' ;;
+  "api -X GET repos/example/active/git/trees/"*) echo '{"tree":[{"path":"pyproject.toml"}]}' ;;
+  "api -X GET repos/example/active") echo '{"default_branch":"main"}' ;;
+  "api -X GET repos/example/active/rulesets"*) touch audited; echo '[]' ;;
+  *) touch unexpected; exit 1 ;;
+esac
+`
+	if err := os.WriteFile("gh", []byte(gh), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := run([]string{"audit", "--owner", "example"}); err == nil || !localFile("audited") || localFile("unexpected") {
+		t.Fatal("expected a read-only audit of both repositories with a nonzero exit", err)
+	}
+}
