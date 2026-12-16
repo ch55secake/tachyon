@@ -1,0 +1,38 @@
+name: Update __BIN__ formula
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+  pull-requests: write
+concurrency: __BIN__-formula-update
+jobs:
+  update:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: Homebrew/actions/setup-homebrew@9938643fc0d849caeb9950072e7d54294e160eb2
+      - name: Render the latest release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api repos/__REPO__/releases/latest | python3 scripts/update___BIN__.py
+          brew style --fix Formula/__DIR__/__BIN__.rb
+      - name: Test the generated formula
+        run: |
+          brew install "__TAP__/__BIN__"
+          brew test "__TAP__/__BIN__"
+      - uses: peter-evans/create-pull-request@197560e40247a4a511e4a792e6dbcfbcabd37b03
+        id: pr
+        with:
+          branch: automation/__BIN__-formula
+          add-paths: Formula/__DIR__/__BIN__.rb
+          title: "chore(__BIN__): publish latest release"
+          commit-message: "chore(__BIN__): publish latest release"
+          body: Update __BIN__ and its four archive checksums.
+      - if: steps.pr.outputs.pull-request-number
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ steps.pr.outputs.pull-request-number }}
+          SHA: ${{ steps.pr.outputs.pull-request-head-sha }}
+        run: gh pr merge "$PR" --squash --delete-branch --match-head-commit "$SHA"

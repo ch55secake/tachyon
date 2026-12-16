@@ -98,7 +98,7 @@ func (c config) reconcile(repo string, audit, preview bool) error {
 		return err
 	}
 	p := identify(s.has)
-	files, err := c.files(repo, p, "", s.has)
+	files, err := c.files(repo, p, "", false, s.has)
 	if err != nil {
 		return err
 	}

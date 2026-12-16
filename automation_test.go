@@ -1,8 +1,11 @@
 package main
 
 import (
+	"encoding/json"
+	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -26,10 +29,11 @@ func TestProjectProfiles(t *testing.T) {
 	c := defaults()
 	c.Integrations.Izanami = true
 	c.Integrations.Nova = true
+	c.Homebrew.Tap = "example/homebrew-tools"
 	for p := range profiles {
 		t.Run(string(p), func(t *testing.T) {
 			t.Chdir(t.TempDir())
-			files, err := c.files("example/my-tool", p, "Example tool", localFile)
+			files, err := c.files("example/my-tool", p, "Example tool", p.binary(), localFile)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -41,6 +45,9 @@ func TestProjectProfiles(t *testing.T) {
 			}
 			if _, ok := files[".github/workflows/izanami.yml"]; ok != p.binary() {
 				t.Fatal("incorrect inspection coverage")
+			}
+			if p.binary() && (!strings.Contains(files["README.md"], "brew install example/tools/my-tool") || !strings.Contains(files[".github/workflows/release.yml"], "example/homebrew-tools")) {
+				t.Fatal("tap mismatch")
 			}
 			var nova struct {
 				Requirements struct{ Tools []string }
@@ -77,6 +84,53 @@ func TestProjectProfiles(t *testing.T) {
 				t.Fatal(err)
 			}
 		})
+	}
+}
+
+func TestTapRenderer(t *testing.T) {
+	t.Chdir(t.TempDir())
+	files, err := defaults().tapFiles("example/my-tool")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := writeFiles(files, false); err != nil {
+		t.Fatal(err)
+	}
+	if os.Getenv("TACHYON_SMOKE") != "" {
+		if err := mustRun("actionlint", ".github/workflows/update-my-tool.yml"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := exec.LookPath("python3"); err != nil {
+		t.Skip("requires python3")
+	}
+	assets := []object{}
+	render := func() error {
+		data, err := json.Marshal(object{"tag_name": "v1.0.0", "assets": assets})
+		if err != nil {
+			t.Fatal(err)
+		}
+		cmd := exec.Command("python3", "scripts/update_my-tool.py")
+		cmd.Stdin = strings.NewReader(string(data))
+		return cmd.Run()
+	}
+	if render() == nil {
+		t.Fatal("accepted incomplete release")
+	}
+	for _, platform := range []string{"darwin_arm64", "darwin_amd64", "linux_arm64", "linux_amd64"} {
+		assets = append(assets, object{"name": fmt.Sprintf("my-tool_1.0.0_%s.tar.gz", platform), "digest": "sha256:" + strings.Repeat("a", 64)})
+	}
+	if err := render(); err != nil {
+		t.Fatal(err)
+	}
+	formula, err := os.ReadFile("Formula/m/my-tool.rb")
+	if err != nil || !strings.Contains(string(formula), "class MyTool < Formula") || strings.Count(string(formula), "sha256 ") != 4 {
+		t.Fatal("invalid formula", err)
+	}
+	if os.Getenv("TACHYON_SMOKE") != "" {
+		if err := mustRun("ruby", "-c", "Formula/m/my-tool.rb"); err != nil {
+			t.Fatal(err)
+		}
 	}
 }
 

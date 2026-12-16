@@ -15,10 +15,11 @@ import (
 //go:embed templates/*
 var templates embed.FS
 
-const usage = `tachyon new [[owner/]name] [profile] [--description TEXT] [--public | --private] [--secrets | --no-secrets] [--dry-run]
+const usage = `tachyon new [[owner/]name] [profile] [--description TEXT] [--public | --private] [--secrets | --no-secrets] [--homebrew | --no-homebrew] [--dry-run]
 tachyon init [profile] [--dry-run]
 tachyon audit [owner/name | --owner OWNER]
 tachyon apply [owner/name] [--secrets] [--dry-run]
+tachyon homebrew init [--dry-run]
 tachyon secrets <set|status|remove> [RELEASE_PLEASE_TOKEN|HOMEBREW_TAP_TOKEN]
 
 Profiles: --go, --rust, --python, --swift, --typescript, --nix, --empty.
@@ -84,12 +85,15 @@ func run(args []string) error {
 	if action == "secrets" {
 		return manageSecrets(args[1:], securityPath, os.Stdin, os.Stdout)
 	}
-	if action != "new" && action != "init" && action != "audit" && action != "apply" {
+	if action != "new" && action != "init" && action != "audit" && action != "apply" && action != "homebrew" {
 		return fmt.Errorf("unknown command\n%s", usage)
 	}
 	cfg, err := loadConfig()
 	if err != nil {
 		return err
+	}
+	if action == "homebrew" {
+		return cfg.homebrewInit(args[1:])
 	}
 	if action == "audit" && len(args) == 3 && args[1] == "--owner" {
 		return cfg.auditOwner(args[2])
@@ -103,7 +107,7 @@ func run(args []string) error {
 	}
 	repo, visibility, description := "", "", ""
 	var project profile
-	var cli, secrets, skipSecrets, preview bool
+	var cli, secrets, skipSecrets, preview, brew, skipBrew bool
 	for i := 1; i < len(args); i++ {
 		a := args[i]
 		switch a {
@@ -113,6 +117,10 @@ func run(args []string) error {
 			}
 			i++
 			description = args[i]
+		case "--homebrew":
+			brew = true
+		case "--no-homebrew":
+			skipBrew = true
 		case "--go", "--rust", "--python", "--swift", "--typescript", "--nix", "--empty":
 			if project != "" || action == "audit" || action == "apply" {
 				return fmt.Errorf("invalid options\n%s", usage)
@@ -139,7 +147,7 @@ func run(args []string) error {
 		}
 	}
 	if cli && (project == empty || action == "apply" || action == "audit") ||
-		action != "new" && (visibility != "" || skipSecrets) ||
+		action != "new" && (visibility != "" || skipSecrets || brew || skipBrew) || brew && skipBrew ||
 		skipSecrets && secrets || preview && action == "audit" ||
 		secrets && (project == empty || action != "new" && action != "apply") {
 		return fmt.Errorf("invalid options\n%s", usage)
@@ -163,6 +171,18 @@ func run(args []string) error {
 		}
 		if visibility == "" {
 			visibility = "--" + cfg.Visibility
+		}
+		owner, _, _ := strings.Cut(repo, "/")
+		distribute := project.binary() && visibility == "--public"
+		if brew && !distribute {
+			return fmt.Errorf("publishing to Homebrew requires a public Go or Rust CLI")
+		}
+		brew = brew || !skipBrew && distribute && cfg.Homebrew.Enabled && strings.EqualFold(owner, cfg.Owner)
+		if brew && !formulaName.MatchString(dir) {
+			return fmt.Errorf("invalid Homebrew formula name: %s", dir)
+		}
+		if (skipBrew || visibility == "--private") && cfg.Secrets.Release == "" {
+			cfg.Secrets.Automatic = false
 		}
 		secrets = secrets || !skipSecrets && project.binary() && cfg.automatic(repo, project)
 		if project == rustCLI && !rustName.MatchString(dir) {
@@ -198,7 +218,7 @@ func run(args []string) error {
 	}
 	var tokens map[string]string
 	if secrets {
-		tokens, err = cfg.tokens(preview)
+		tokens, err = cfg.tokens(preview, skipBrew || visibility == "--private")
 		if err != nil {
 			return err
 		}
@@ -206,7 +226,10 @@ func run(args []string) error {
 	if action == "new" {
 		if preview {
 			fmt.Println("would create", repo, visibility, project)
-			files, err := cfg.files(repo, project, description, func(string) bool { return false })
+			if brew {
+				fmt.Println("would register formula in", cfg.Homebrew.Tap)
+			}
+			files, err := cfg.files(repo, project, description, brew, func(string) bool { return false })
 			if err != nil {
 				return err
 			}
@@ -234,7 +257,7 @@ func run(args []string) error {
 		}
 	}
 	if action != "apply" {
-		files, err := cfg.files(repo, project, description, localFile)
+		files, err := cfg.files(repo, project, description, brew, localFile)
 		if err != nil {
 			return err
 		}
@@ -269,6 +292,9 @@ func run(args []string) error {
 		if err := cfg.configure(repo, project, false, false); err != nil {
 			return err
 		}
+		if brew {
+			return cfg.register(repo, false)
+		}
 		return nil
 	}
 	return cfg.reconcile(repo, false, preview)
@@ -281,9 +307,9 @@ func (p profile) workflow(name string) string {
 	return "templates/" + name
 }
 
-func (c config) files(repo string, project profile, description string, has func(string) bool) (map[string]string, error) {
+func (c config) files(repo string, project profile, description string, brew bool, has func(string) bool) (map[string]string, error) {
 	files := map[string]string{
-		"README.md":                        c.readme(repo, project, description),
+		"README.md":                        c.readme(repo, project, description, brew),
 		"AGENTS.md":                        "Use Conventional Commits. Follow the PR template without adding validation details. Keep the README focused on installation and usage.\n",
 		".github/pull_request_template.md": "## Description\n\n## Changes in this pull request\n",
 		".github/dependabot.yml":           "version: 2\nupdates:\n",
@@ -316,6 +342,9 @@ func (c config) files(repo string, project profile, description string, has func
 				return nil, err
 			}
 			files[".github/workflows/"+name] = strings.ReplaceAll(string(data), "__BINARY__", filepath.Base(repo))
+			if name == "release.yml" {
+				files[".github/workflows/"+name] = strings.ReplaceAll(files[".github/workflows/"+name], "ch55secake/homebrew-tap", c.Homebrew.Tap)
+			}
 		}
 	} else if project != empty {
 		spec := profiles[project]

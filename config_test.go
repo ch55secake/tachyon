@@ -43,7 +43,7 @@ release_please = "env"`)
 	}
 	t.Setenv("RELEASE_PLEASE_TOKEN", "sample")
 	t.Setenv("HOMEBREW_TAP_TOKEN", "unselected")
-	values, err := c.tokens(false)
+	values, err := c.tokens(false, false)
 	if err != nil || len(values) != 1 || values["RELEASE_PLEASE_TOKEN"] != "sample" {
 		t.Fatal("expected only the configured token", err)
 	}
