@@ -1,0 +1,73 @@
+name: Release
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+  pull-requests: write
+jobs:
+  check:
+    uses: ./.github/workflows/ci.yml
+  version:
+    needs: check
+    runs-on: ubuntu-latest
+    outputs:
+      created: ${{ steps.release.outputs.release_created }}
+      tag: ${{ steps.release.outputs.tag_name }}
+    steps:
+      - uses: googleapis/release-please-action@668c1de704f17c706ec89857d41bc761a4835d9a
+        id: release
+        with:
+          token: ${{ secrets.RELEASE_PLEASE_TOKEN }}
+          release-type: rust
+  build:
+    needs: version
+    if: needs.version.outputs.created == 'true'
+    strategy:
+      matrix:
+        include:
+          - runner: ubuntu-latest
+            platform: linux_amd64
+          - runner: ubuntu-24.04-arm
+            platform: linux_arm64
+          - runner: macos-15
+            platform: darwin_arm64
+          - runner: macos-15-intel
+            platform: darwin_amd64
+    runs-on: ${{ matrix.runner }}
+    env:
+      TAG: ${{ needs.version.outputs.tag }}
+      BIN: __BINARY__
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ env.TAG }}
+          persist-credentials: false
+      - run: cargo build --release --bin "$BIN"
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          archive="${BIN}_${TAG#v}_${{ matrix.platform }}.tar.gz"
+          tar -czf "$archive" -C target/release "$BIN"
+          gh release upload "$TAG" "$archive" --clobber
+  publish:
+    needs: [version, build]
+    runs-on: ubuntu-latest
+    env:
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ needs.version.outputs.tag }}
+      BIN: __BINARY__
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download "$TAG" -p '*.tar.gz'
+          sha256sum -- *.tar.gz > checksums.txt
+          gh release upload "$TAG" checksums.txt --clobber
+      - env:
+          GH_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+        run: |
+          if [[ -n "$GH_TOKEN" ]]; then
+            gh workflow run "update-$BIN.yml" -R ch55secake/homebrew-tap
+          fi
