@@ -1,5 +1,15 @@
 # Changelog
 
+## [1.4.0](https://github.com/ch55secake/tachyon/compare/v1.3.0...v1.4.0) (2026-12-19)
+
+
+### Features
+
+* manage merge methods and disable squash merging by default ([c2a1fe4](https://github.com/ch55secake/tachyon/commit/c2a1fe4477a31c9b96664c1a42a31facebe19d66))
+* manage merge methods and disable squash merging by default ([2a487d8](https://github.com/ch55secake/tachyon/commit/2a487d8f7ca627a22f53b1a491115db33d648826))
+* scaffold existing GitHub repositories by name ([d2598ce](https://github.com/ch55secake/tachyon/commit/d2598ce40c993e266d9171f06b6baa921eb4ccaa))
+* scaffold existing GitHub repositories by name ([0e5c4c0](https://github.com/ch55secake/tachyon/commit/0e5c4c0c3cb3fd80fcdce53388060eebfab6a813))
+
 ## [1.3.0](https://github.com/ch55secake/tachyon/compare/v1.2.0...v1.3.0) (2026-12-16)
 
 
