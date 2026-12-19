@@ -12,7 +12,7 @@ import (
 
 const (
 	securityPath = "/usr/bin/security"
-	releaseToken = "RELEASE_PLEASE_TOKEN"
+	releaseToken = "CONFLUX_TOKEN"
 	tapToken     = "HOMEBREW_TAP_TOKEN"
 )
 

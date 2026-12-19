@@ -50,7 +50,7 @@ release_please = "env"`)
 	t.Setenv("RELEASE_PLEASE_TOKEN", "sample")
 	t.Setenv("HOMEBREW_TAP_TOKEN", "unselected")
 	values, err := c.tokens(false, false)
-	if err != nil || len(values) != 1 || values["RELEASE_PLEASE_TOKEN"] != "sample" {
+	if err != nil || len(values) != 1 || values["CONFLUX_TOKEN"] != "sample" {
 		t.Fatal("expected only the configured token", err)
 	}
 }
@@ -62,7 +62,7 @@ func TestNewPreview(t *testing.T) {
 profile = "rust"
 [secrets]
 automatic = true
-release_please = "keychain"`)
+conflux = "keychain"`)
 	if err := run([]string{"new", "example.tool", "--dry-run"}); err == nil {
 		t.Fatal("expected Rust name validation")
 	}
@@ -79,6 +79,8 @@ func TestInvalidConfig(t *testing.T) {
 		`visiblity = "private"`, `visibility = "internal"`, `owner = "a/b"`,
 		`profile = "unknown"`, `protection.approvals = 11`, `secrets.automatic = true`,
 		`secrets.release_please = "literal"`,
+		`secrets.conflux = "literal"`,
+		"secrets.release_please = \"env\"\nsecrets.conflux = \"keychain\"",
 		"github.allow_merge_commit = false\ngithub.allow_rebase_merge = false",
 	} {
 		writeConfig(t, text)

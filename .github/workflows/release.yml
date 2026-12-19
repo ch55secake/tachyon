@@ -4,46 +4,31 @@ on:
     branches: [main]
   workflow_dispatch:
 permissions:
-  contents: write
-  pull-requests: write
+  contents: read
 jobs:
   check:
     uses: ./.github/workflows/ci.yml
   version:
+    name: Conflux release PR
     needs: check
-    runs-on: ubuntu-latest
-    outputs:
-      created: ${{ steps.release.outputs.release_created }}
-      tag: ${{ steps.release.outputs.tag_name }}
-      commit: ${{ steps.release.outputs.sha }}
-    steps:
-      - uses: googleapis/release-please-action@668c1de704f17c706ec89857d41bc761a4835d9a
-        id: release
-        with:
-          token: ${{ secrets.RELEASE_PLEASE_TOKEN }}
-          config-file: release-please-config.json
-          manifest-file: .release-please-manifest.json
-      - name: Show only the release notes in the PR
-        if: steps.release.outputs.prs_created == 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          PR: ${{ steps.release.outputs.pr }}
-        run: |
-          jq -e '{body: (.body
-            | sub("^:robot: [^\n]*"; "<!-- release-please: start -->")
-            | sub("This PR was generated with \\[Release Please\\][^\n]*$"; "<!-- release-please: end -->"))}' <<< "$PR" |
-            gh api --method PATCH "repos/$GITHUB_REPOSITORY/pulls/$(jq -r .number <<< "$PR")" --input - --silent
-  publish:
-    needs: version
-    if: needs.version.outputs.created == 'true'
     permissions:
       contents: write
-    uses: ch55secake/conflux/.github/workflows/go.yml@186b840c2b20c55af2e2f1f89441bd5905d24cf5
+      pull-requests: write
+    uses: ch55secake/conflux/.github/workflows/propose.yml@b78e35e27eca1f937d1faac5d29946ae53476430
+    secrets:
+      token: ${{ secrets.CONFLUX_TOKEN || secrets.RELEASE_PLEASE_TOKEN }}
+  publish:
+    needs: version
+    if: needs.version.outputs.tag != ''
+    permissions:
+      contents: write
+    uses: ch55secake/conflux/.github/workflows/go.yml@b78e35e27eca1f937d1faac5d29946ae53476430
     with:
       binary: tachyon
       package: .
       tag: ${{ needs.version.outputs.tag }}
-      commit: ${{ needs.version.outputs.commit }}
+      commit: ${{ github.sha }}
+      changelog: true
   homebrew:
     needs: publish
     if: needs.publish.outputs.published == 'true'

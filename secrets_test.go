@@ -41,15 +41,15 @@ esac
 	}
 	call("", "set")
 	call("\n", "remove")
-	if got := call("", "status"); got != "RELEASE_PLEASE_TOKEN: present\nHOMEBREW_TAP_TOKEN: present\n" {
+	if got := call("", "status"); got != "CONFLUX_TOKEN: present\nHOMEBREW_TAP_TOKEN: present\n" {
 		t.Fatal(got)
 	}
 	call("y\n", "remove", tapToken)
-	if got := call("", "status"); got != "RELEASE_PLEASE_TOKEN: present\nHOMEBREW_TAP_TOKEN: missing\n" {
+	if got := call("", "status"); got != "CONFLUX_TOKEN: present\nHOMEBREW_TAP_TOKEN: missing\n" {
 		t.Fatal(got)
 	}
 	call("y\n", "remove")
-	if got := call("", "status", releaseToken); got != "RELEASE_PLEASE_TOKEN: missing\n" {
+	if got := call("", "status", releaseToken); got != "CONFLUX_TOKEN: missing\n" {
 		t.Fatal(got)
 	}
 }

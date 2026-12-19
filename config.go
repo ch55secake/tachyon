@@ -38,7 +38,8 @@ type config struct {
 	} `toml:"protection"`
 	Secrets struct {
 		Automatic bool   `toml:"automatic"`
-		Release   string `toml:"release_please"`
+		Release   string `toml:"conflux"`
+		Legacy    string `toml:"release_please"`
 		Tap       string `toml:"homebrew_tap"`
 	} `toml:"secrets"`
 }
@@ -91,6 +92,12 @@ func loadConfig() (config, error) {
 	case c.Protection.Approvals < 0 || c.Protection.Approvals > 10:
 		return c, fmt.Errorf("%s: approvals must be 0–10", path)
 	}
+	if c.Secrets.Legacy != "" {
+		if c.Secrets.Release != "" {
+			return c, fmt.Errorf("%s: configure only secrets.conflux", path)
+		}
+		c.Secrets.Release = c.Secrets.Legacy
+	}
 	for _, source := range []string{c.Secrets.Release, c.Secrets.Tap} {
 		if source != "" && source != "env" && source != "keychain" {
 			return c, fmt.Errorf("%s: secret sources must be env or keychain", path)
@@ -135,10 +142,14 @@ func (c config) tokens(preview, skipTap bool) (map[string]string, error) {
 			}
 			continue
 		}
-		value := os.Getenv(name)
+		account := name
+		if name == releaseToken && c.Secrets.Legacy != "" {
+			account = "RELEASE_PLEASE_TOKEN"
+		}
+		value := os.Getenv(account)
 		if source == "keychain" {
 			var err error
-			value, err = command(nil, securityPath, "find-generic-password", "-s", "tachyon", "-a", name, "-w")
+			value, err = command(nil, securityPath, "find-generic-password", "-s", "tachyon", "-a", account, "-w")
 			if err != nil {
 				return nil, fmt.Errorf("cannot read %s; run `tachyon secrets set %s`: %w", name, name, err)
 			}
@@ -150,7 +161,7 @@ func (c config) tokens(preview, skipTap bool) (map[string]string, error) {
 		}
 	}
 	if !preview && len(values) == 0 {
-		return nil, fmt.Errorf("--secrets requires RELEASE_PLEASE_TOKEN or HOMEBREW_TAP_TOKEN")
+		return nil, fmt.Errorf("--secrets requires CONFLUX_TOKEN or HOMEBREW_TAP_TOKEN")
 	}
 	return values, nil
 }

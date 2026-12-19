@@ -57,8 +57,8 @@ tachyon apply ch55secake/example
 
 | Flag | Detected by | Starter |
 | --- | --- | --- |
-| `--go` | `go.mod` | Go CLI with Release Please |
-| `--rust` | `Cargo.toml` | Cargo CLI with Release Please |
+| `--go` | `go.mod` | Go CLI with Conflux |
+| `--rust` | `Cargo.toml` | Cargo CLI with Conflux |
 | `--python` | `pyproject.toml` | Python package with a console script |
 | `--swift` | `Package.swift` | SwiftPM executable |
 | `--typescript` | `package.json` | npm CLI with TypeScript |
@@ -120,14 +120,14 @@ Merge the tap PR before publishing. Its `update-<binary>.yml` workflow generates
 
 Use `tachyon new my-tool --rust --secrets` or `tachyon apply --secrets` to set or replace GitHub Actions secrets. By default Tachyon copies whichever of the two environment variables below are non-empty.
 
-Set `RELEASE_PLEASE_TOKEN` with repository contents and pull request write access to enable release PRs. Merging one publishes macOS and Linux archives for arm64 and amd64. Set `HOMEBREW_TAP_TOKEN` with Actions write access after installing `update-<binary>.yml` in `ch55secake/homebrew-tap`.
+Conflux opens a release PR from Conventional Commits and updates the changelog and any Cargo version files. Merging it publishes macOS and Linux archives for arm64 and amd64. Set `CONFLUX_TOKEN` with repository contents and pull request write access if the built-in Actions token cannot open PRs or you want PR checks to run automatically. Set `HOMEBREW_TAP_TOKEN` with Actions write access after installing `update-<binary>.yml` in `ch55secake/homebrew-tap`.
 
 To provision secrets before the first push, append this section to the config above:
 
 ```toml
 [secrets]
 automatic = true
-release_please = "env"
+conflux = "env"
 homebrew_tap = "keychain"
 ```
 
@@ -139,7 +139,7 @@ On macOS, manage local Keychain entries with:
 tachyon secrets set                       # prompt for both tokens
 tachyon secrets set HOMEBREW_TAP_TOKEN    # replace one token
 tachyon secrets status                    # check presence without reading values
-tachyon secrets remove RELEASE_PLEASE_TOKEN
+tachyon secrets remove CONFLUX_TOKEN
 ```
 
 Omit the token name to target both entries. Removal asks for confirmation and only deletes local copies. To update an existing repository's Actions secrets, run `tachyon apply --secrets` from its root.
