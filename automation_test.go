@@ -151,7 +151,7 @@ esac
 	if err := os.WriteFile("gh", []byte(gh), 0755); err != nil {
 		t.Fatal(err)
 	}
-	s := snapshot{"example/tool", "head", "base", map[string]bool{"README.md": true}}
+	s := snapshot{repo: "example/tool", base: "main", head: "head", tree: "base", paths: map[string]bool{"README.md": true}}
 	for _, preview := range []bool{true, false, false} {
 		if err := s.propose(map[string]string{"README.md": "never replace", "AGENTS.md": "instructions"}, "tachyon/defaults", "chore: defaults", preview); err != nil {
 			t.Fatal(err)
