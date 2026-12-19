@@ -20,7 +20,19 @@ Run `tachyon new` without a name for guided setup. Use `--description "..."` wit
 
 `new` defaults to a public Go CLI under `ch55secake`. It clones into a new directory, pushes the initial commit to `main`, then configures GitHub. Private repository rules require a supporting GitHub plan.
 
-From an existing checkout:
+## Existing repositories
+
+Scaffold a GitHub repository without cloning it yourself:
+
+```sh
+tachyon init my-tool --rust --dry-run
+tachyon init my-tool --rust
+tachyon init my-org/existing-tool
+```
+
+Use a short name for your configured owner. Tachyon pushes the first commit to `main` for an empty repository. Otherwise it opens a PR against the default branch for missing files only. An explicit profile takes precedence over a detected manifest, then the configured default.
+
+Without a repository name, `init` writes missing files locally for you to review and commit:
 
 ```sh
 tachyon init   # add missing files, preserving existing ones
@@ -30,7 +42,7 @@ tachyon apply  # propose missing files and update GitHub settings
 
 By default, `new` and `apply` enable **Always suggest updating pull request branches**, **Allow auto-merge**, and **Automatically delete head branches**. `audit` checks against your configured preferences.
 
-`init` and `audit` use the current checkout. `apply` uses the repository's `main` branch. You can also target repositories directly:
+`init` only scaffolds files. To configure GitHub settings and required checks after the files land on `main`, run `apply`. You can also audit and apply remotely:
 
 ```sh
 tachyon audit --owner ch55secake
@@ -88,7 +100,7 @@ enabled = true
 tap = "ch55secake/homebrew-tap"
 ```
 
-Owner, visibility and profile apply to `new` only. Override them with `tachyon new other-org/tool --private --rust` or `--public`, `--go` and `--empty`. Add `--dry-run` to `new`, `init` or `apply` to preview changes without writing files, reading Keychain or modifying GitHub.
+Visibility applies to `new` only. Override defaults with `tachyon new other-org/tool --private --rust` or `--public`, `--go` and `--empty`. Add `--dry-run` to `new`, `init` or `apply` to preview changes without writing files, reading Keychain or modifying GitHub.
 
 The integrations and automatic Homebrew registration are opt-in. Nova adds tool requirements in `nova.toml` and artifact retrieval for Go, Rust, Python and TypeScript. Izanami adds inspections for Go and Rust pull requests and pushes to `main`.
 

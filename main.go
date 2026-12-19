@@ -16,7 +16,7 @@ import (
 var templates embed.FS
 
 const usage = `tachyon new [[owner/]name] [profile] [--description TEXT] [--public | --private] [--secrets | --no-secrets] [--homebrew | --no-homebrew] [--dry-run]
-tachyon init [profile] [--dry-run]
+tachyon init [[owner/]name] [profile] [--dry-run]
 tachyon audit [owner/name | --owner OWNER]
 tachyon apply [owner/name] [--secrets] [--dry-run]
 tachyon homebrew init [--dry-run]
@@ -140,7 +140,7 @@ func run(args []string) error {
 			}
 			visibility = a
 		default:
-			if action == "init" || repo != "" || strings.HasPrefix(a, "-") {
+			if repo != "" || strings.HasPrefix(a, "-") {
 				return fmt.Errorf("unexpected argument %q", a)
 			}
 			repo = a
@@ -158,12 +158,15 @@ func run(args []string) error {
 		}
 		return cfg.reconcile(repo, action == "audit", preview)
 	}
-	if action == "new" {
+	if action == "new" || action == "init" && repo != "" {
 		if !strings.Contains(repo, "/") {
 			repo = cfg.Owner + "/" + repo
 		}
 		if !validRepo.MatchString(repo) {
 			return fmt.Errorf("expected [owner/]name")
+		}
+		if action == "init" {
+			return cfg.initRemote(repo, project, cli, preview)
 		}
 		dir := filepath.Base(repo)
 		if project == "" {
@@ -372,8 +375,13 @@ func (c config) files(repo string, project profile, description string, brew boo
 }
 
 func writeFiles(files map[string]string, readOnly bool) (bool, error) {
+	return writeFilesAt(".", files, readOnly)
+}
+
+func writeFilesAt(dir string, files map[string]string, readOnly bool) (bool, error) {
 	missing := false
 	for path, text := range files {
+		path = filepath.Join(dir, path)
 		if _, err := os.Lstat(path); err == nil {
 			continue
 		} else if !os.IsNotExist(err) {

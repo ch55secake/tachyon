@@ -3,23 +3,29 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"net/url"
+	"os"
 	"sort"
 	"strings"
 )
 
 // Read and propose changes against the same snapshot, independent of the local checkout.
 type snapshot struct {
-	repo, head, tree string
-	paths            map[string]bool
+	repo, base, head, tree string
+	paths                  map[string]bool
 }
 
 func mainSnapshot(repo string) (snapshot, error) {
-	s := snapshot{repo: repo, paths: map[string]bool{}}
+	return branchSnapshot(repo, "main")
+}
+
+func branchSnapshot(repo, branch string) (snapshot, error) {
+	s := snapshot{repo: repo, base: branch, paths: map[string]bool{}}
 	var head struct {
 		SHA    string
 		Commit struct{ Tree struct{ SHA string } }
 	}
-	if err := api("GET", "repos/"+repo+"/commits/main", nil, &head); err != nil {
+	if err := api("GET", "repos/"+repo+"/commits/"+url.PathEscape(branch), nil, &head); err != nil {
 		return s, err
 	}
 	s.head, s.tree = head.SHA, head.Commit.Tree.SHA
@@ -31,7 +37,7 @@ func mainSnapshot(repo string) (snapshot, error) {
 		return s, err
 	}
 	if listing.Truncated || s.head == "" || s.tree == "" {
-		return s, fmt.Errorf("incomplete main tree for %s", repo)
+		return s, fmt.Errorf("incomplete %s tree for %s", branch, repo)
 	}
 	for _, entry := range listing.Tree {
 		s.paths[entry.Path] = true
@@ -70,7 +76,7 @@ func (s snapshot) propose(files map[string]string, branch, title string, preview
 	var pulls []struct {
 		URL string `json:"html_url"`
 	}
-	if err := api("GET", base+"/pulls?state=open&base=main&head="+owner+":"+branch, nil, &pulls); err != nil {
+	if err := api("GET", base+"/pulls?state=open&base="+url.QueryEscape(s.base)+"&head="+owner+":"+branch, nil, &pulls); err != nil {
 		return err
 	}
 	if len(pulls) > 0 {
@@ -88,7 +94,84 @@ func (s snapshot) propose(files map[string]string, branch, title string, preview
 		return err
 	}
 	body := "## Description\n\n" + title + "\n\n## Changes in this pull request\n\n- Add `" + strings.Join(paths, "`\n- Add `") + "`"
-	return mustRun("gh", "pr", "create", "--repo", s.repo, "--head", branch, "--base", "main", "--title", title, "--body", body)
+	return mustRun("gh", "pr", "create", "--repo", s.repo, "--head", branch, "--base", s.base, "--title", title, "--body", body)
+}
+
+func (c config) initRemote(repo string, p profile, cli, preview bool) error {
+	out, err := command(nil, "gh", "repo", "view", repo, "--json", "isEmpty,defaultBranchRef,description")
+	if err != nil {
+		return err
+	}
+	var info struct {
+		IsEmpty          bool
+		Description      string
+		DefaultBranchRef struct{ Name string }
+	}
+	if err := json.Unmarshal([]byte(out), &info); err != nil {
+		return err
+	}
+	s := snapshot{repo: repo, base: info.DefaultBranchRef.Name}
+	if !info.IsEmpty {
+		if s.base == "" {
+			return fmt.Errorf("no default branch for %s", repo)
+		}
+		s, err = branchSnapshot(repo, s.base)
+		if err != nil {
+			return err
+		}
+	}
+	if p == "" {
+		p = identify(s.has)
+		if p == empty {
+			p = c.Profile
+		}
+	}
+	if cli && (p == empty || p == nix) {
+		return fmt.Errorf("--cli requires a CLI profile")
+	}
+	files, err := c.files(repo, p, info.Description, false, s.has)
+	if err != nil {
+		return err
+	}
+	if !info.IsEmpty {
+		fmt.Println("scaffolding", repo, "against", s.base)
+		return s.propose(files, "tachyon/repository-defaults", "chore: add missing repository defaults", preview)
+	}
+	if preview {
+		fmt.Println("would create first commit on", repo, "main")
+		for _, path := range s.missing(files) {
+			fmt.Println("would create", path)
+		}
+		return nil
+	}
+	// GitHub's Git Data API cannot create the first ref in an empty repository.
+	dir, err := os.MkdirTemp("", "tachyon-init-*")
+	if err != nil {
+		return err
+	}
+	defer func() { _ = os.RemoveAll(dir) }()
+	if err := mustRun("gh", "repo", "clone", repo, dir, "--", "--no-checkout"); err != nil {
+		return err
+	}
+	refs, err := command(nil, "git", "-C", dir, "for-each-ref", "--count=1")
+	if err != nil {
+		return err
+	}
+	if refs != "" {
+		return fmt.Errorf("%s is no longer empty; rerun init to propose a pull request", repo)
+	}
+	if err := mustRun("git", "-C", dir, "symbolic-ref", "HEAD", "refs/heads/main"); err != nil {
+		return err
+	}
+	if _, err := writeFilesAt(dir, files, false); err != nil {
+		return err
+	}
+	for _, args := range [][]string{{"add", "--", "."}, {"commit", "-m", "chore: initialise repository"}, {"push", "origin", "main"}} {
+		if err := mustRun("git", append([]string{"-C", dir}, args...)...); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (c config) reconcile(repo string, audit, preview bool) error {
