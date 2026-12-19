@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.4.0](https://github.com/ch55secake/tachyon/compare/v1.3.0...v1.4.0)
+
+### Features
+
+- **release:** replace Release Please with Conflux for Tachyon and new CLIs
+- manage merge methods and disable squash merging by default
+- scaffold existing GitHub repositories by name
+
 ## [1.3.0](https://github.com/ch55secake/tachyon/compare/v1.2.0...v1.3.0) (2026-12-16)
 
 
