@@ -22,11 +22,14 @@ type config struct {
 		Izanami bool `toml:"izanami"`
 	} `toml:"integrations"`
 	GitHub struct {
-		Update   bool `toml:"allow_update_branch"`
-		Merge    bool `toml:"allow_auto_merge"`
-		Delete   bool `toml:"delete_branch_on_merge"`
-		Wiki     bool `toml:"has_wiki"`
-		Projects bool `toml:"has_projects"`
+		Update      bool `toml:"allow_update_branch"`
+		Merge       bool `toml:"allow_auto_merge"`
+		MergeCommit bool `toml:"allow_merge_commit"`
+		Squash      bool `toml:"allow_squash_merge"`
+		Rebase      bool `toml:"allow_rebase_merge"`
+		Delete      bool `toml:"delete_branch_on_merge"`
+		Wiki        bool `toml:"has_wiki"`
+		Projects    bool `toml:"has_projects"`
 	} `toml:"github"`
 	Protection struct {
 		Approvals int  `toml:"approvals"`
@@ -44,6 +47,7 @@ func defaults() config {
 	c := config{Owner: "ch55secake", Visibility: "public", Profile: goCLI}
 	c.Homebrew.Tap = "ch55secake/homebrew-tap"
 	c.GitHub.Update, c.GitHub.Merge, c.GitHub.Delete = true, true, true
+	c.GitHub.MergeCommit, c.GitHub.Rebase = true, true
 	c.Protection.Resolve, c.Protection.Strict = true, true
 	return c
 }
@@ -82,6 +86,8 @@ func loadConfig() (config, error) {
 		return c, fmt.Errorf("%s: expected owner/homebrew-name for tap", path)
 	case !c.Profile.valid():
 		return c, fmt.Errorf("%s: unknown profile", path)
+	case !c.GitHub.MergeCommit && !c.GitHub.Squash && !c.GitHub.Rebase:
+		return c, fmt.Errorf("%s: enable at least one merge method", path)
 	case c.Protection.Approvals < 0 || c.Protection.Approvals > 10:
 		return c, fmt.Errorf("%s: approvals must be 0–10", path)
 	}
@@ -98,7 +104,16 @@ func loadConfig() (config, error) {
 
 func (c config) settings() object {
 	g := c.GitHub
-	return object{"allow_update_branch": g.Update, "allow_auto_merge": g.Merge, "delete_branch_on_merge": g.Delete, "has_wiki": g.Wiki, "has_projects": g.Projects}
+	return object{
+		"allow_update_branch":    g.Update,
+		"allow_auto_merge":       g.Merge,
+		"allow_merge_commit":     g.MergeCommit,
+		"allow_squash_merge":     g.Squash,
+		"allow_rebase_merge":     g.Rebase,
+		"delete_branch_on_merge": g.Delete,
+		"has_wiki":               g.Wiki,
+		"has_projects":           g.Projects,
+	}
 }
 
 func (c config) automatic(repo string, p profile) bool {

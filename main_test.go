@@ -85,6 +85,7 @@ esac
 	var settings object
 	if err != nil || json.Unmarshal(b, &settings) != nil || !contains(settings, object{
 		"allow_update_branch": true, "allow_auto_merge": true, "delete_branch_on_merge": true,
+		"allow_merge_commit": true, "allow_squash_merge": false, "allow_rebase_merge": true,
 	}) {
 		t.Fatal("missing pull request defaults")
 	}
