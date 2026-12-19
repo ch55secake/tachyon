@@ -4,36 +4,24 @@ on:
     branches: [main]
   workflow_dispatch:
 permissions:
-  contents: write
-  pull-requests: write
+  contents: read
 jobs:
   check:
     uses: ./.github/workflows/ci.yml
   version:
+    name: Conflux release PR
     needs: check
-    runs-on: ubuntu-latest
-    outputs:
-      created: ${{ steps.release.outputs.release_created }}
-      tag: ${{ steps.release.outputs.tag_name }}
-    steps:
-      - uses: googleapis/release-please-action@668c1de704f17c706ec89857d41bc761a4835d9a
-        id: release
-        with:
-          token: ${{ secrets.RELEASE_PLEASE_TOKEN }}
-          release-type: rust
-      - name: Show only the release notes in the PR
-        if: steps.release.outputs.prs_created == 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          PR: ${{ steps.release.outputs.pr }}
-        run: |
-          jq -e '{body: (.body
-            | sub("^:robot: [^\n]*"; "<!-- release-please: start -->")
-            | sub("This PR was generated with \\[Release Please\\][^\n]*$"; "<!-- release-please: end -->"))}' <<< "$PR" |
-            gh api --method PATCH "repos/$GITHUB_REPOSITORY/pulls/$(jq -r .number <<< "$PR")" --input - --silent
+    permissions:
+      contents: write
+      pull-requests: write
+    uses: ch55secake/conflux/.github/workflows/propose.yml@b78e35e27eca1f937d1faac5d29946ae53476430
+    with:
+      cargo: true
+    secrets:
+      token: ${{ secrets.CONFLUX_TOKEN }}
   build:
     needs: version
-    if: needs.version.outputs.created == 'true'
+    if: needs.version.outputs.tag != ''
     strategy:
       matrix:
         include:
@@ -50,34 +38,46 @@ jobs:
       TAG: ${{ needs.version.outputs.tag }}
       BIN: __BINARY__
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: ${{ env.TAG }}
           persist-credentials: false
-      - run: cargo build --release --bin "$BIN"
-      - env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          archive="${BIN}_${TAG#v}_${{ matrix.platform }}.tar.gz"
-          tar -czf "$archive" -C target/release "$BIN"
-          gh release upload "$TAG" "$archive" --clobber
+      - run: |
+          cargo build --release --bin "$BIN"
+          tar -czf "${BIN}_${TAG#v}_${{ matrix.platform }}.tar.gz" -C target/release "$BIN"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: release-${{ matrix.platform }}
+          path: __BINARY___*.tar.gz
+          if-no-files-found: error
   publish:
     needs: [version, build]
     runs-on: ubuntu-latest
-    env:
-      GH_REPO: ${{ github.repository }}
-      TAG: ${{ needs.version.outputs.tag }}
-      BIN: __BINARY__
+    permissions:
+      contents: write
     steps:
-      - env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release download "$TAG" -p '*.tar.gz'
-          sha256sum -- *.tar.gz > checksums.txt
-          gh release upload "$TAG" checksums.txt --clobber
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: release-*
+          merge-multiple: true
+          path: dist
+      - name: Publish with Conflux
+        uses: ch55secake/conflux@b78e35e27eca1f937d1faac5d29946ae53476430
+        with:
+          tag: ${{ needs.version.outputs.tag }}
+          changelog: 'true'
+          create-tag: 'true'
+          publish: 'true'
+  homebrew:
+    needs: publish
+    permissions: {}
+    runs-on: ubuntu-latest
+    steps:
       - env:
           GH_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
         run: |
           if [[ -n "$GH_TOKEN" ]]; then
-            gh workflow run "update-$BIN.yml" -R ch55secake/homebrew-tap
+            gh workflow run update-__BINARY__.yml -R ch55secake/homebrew-tap
           fi

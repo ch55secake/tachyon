@@ -49,7 +49,7 @@ func TestApplyDefaultsAndSecrets(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", dir)
 	t.Chdir(dir)
 	t.Setenv("PATH", dir+":"+os.Getenv("PATH"))
-	t.Setenv("RELEASE_PLEASE_TOKEN", "sample-value")
+	t.Setenv("CONFLUX_TOKEN", "sample-value")
 	t.Setenv("HOMEBREW_TAP_TOKEN", "")
 	if err := mustRun("git", "init", "-q"); err != nil {
 		t.Fatal(err)
@@ -63,7 +63,7 @@ case "$*" in
   "api -X GET repos/example/tool/commits/main") echo '{"sha":"head","commit":{"tree":{"sha":"tree"}}}' ;;
   "api -X GET repos/example/tool/git/trees/"*) echo '{"tree":[{"path":"Cargo.toml"},{"path":".github/workflows/ci.yml"}]}' ;;
   "api -X GET repos/example/tool/pulls"*) echo '[{"html_url":"existing"}]' ;;
-  "secret set RELEASE_PLEASE_TOKEN --repo example/tool") cat > secret ;;
+  "secret set CONFLUX_TOKEN --repo example/tool") cat > secret ;;
   "api -X GET repos/example/tool") echo '{"default_branch":"main","allow_auto_merge":true,"delete_branch_on_merge":true,"has_wiki":false,"has_projects":false,"allow_update_branch":false}' ;;
   "api -X GET repos/example/tool/rulesets"*) echo '[]' ;;
   "api -X PATCH repos/example/tool --input -") cat > settings ;;

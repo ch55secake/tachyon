@@ -20,7 +20,7 @@ tachyon init [[owner/]name] [profile] [--dry-run]
 tachyon audit [owner/name | --owner OWNER]
 tachyon apply [owner/name] [--secrets] [--dry-run]
 tachyon homebrew init [--dry-run]
-tachyon secrets <set|status|remove> [RELEASE_PLEASE_TOKEN|HOMEBREW_TAP_TOKEN]
+tachyon secrets <set|status|remove> [CONFLUX_TOKEN|HOMEBREW_TAP_TOKEN]
 
 Profiles: --go, --rust, --python, --swift, --typescript, --nix, --empty.
 Run local commands from the repository root. Requires git and gh.`
@@ -339,6 +339,13 @@ func (c config) files(repo string, project profile, description string, brew boo
 		}
 	}
 	if project.binary() {
+		files["conflux.toml"] = fmt.Sprintf(`repository = %q
+
+[artifacts]
+archive = "%s_{version}_{os}_{arch}.tar.gz"
+checksums = "checksums.txt"
+targets = ["darwin/amd64", "darwin/arm64", "linux/amd64", "linux/arm64"]
+`, repo, filepath.Base(repo))
 		for _, name := range []string{"ci.yml", "release.yml"} {
 			data, err := templates.ReadFile(project.workflow(name))
 			if err != nil {
