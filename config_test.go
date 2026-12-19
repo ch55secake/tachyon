@@ -24,6 +24,9 @@ visibility = "private"
 profile = "rust"
 [github]
 allow_auto_merge = false
+allow_merge_commit = false
+allow_squash_merge = true
+allow_rebase_merge = false
 [protection]
 approvals = 2
 require_up_to_date = false
@@ -40,6 +43,9 @@ release_please = "env"`)
 	}
 	if !c.automatic("Example/tool", rustCLI) || c.automatic("example-other/tool", rustCLI) || c.automatic("example/tool", empty) {
 		t.Fatal("incorrect provisioning scope")
+	}
+	if !contains(c.settings(), object{"allow_merge_commit": false, "allow_squash_merge": true, "allow_rebase_merge": false}) {
+		t.Fatal("merge method overrides ignored")
 	}
 	t.Setenv("RELEASE_PLEASE_TOKEN", "sample")
 	t.Setenv("HOMEBREW_TAP_TOKEN", "unselected")
@@ -73,6 +79,7 @@ func TestInvalidConfig(t *testing.T) {
 		`visiblity = "private"`, `visibility = "internal"`, `owner = "a/b"`,
 		`profile = "unknown"`, `protection.approvals = 11`, `secrets.automatic = true`,
 		`secrets.release_please = "literal"`,
+		"github.allow_merge_commit = false\ngithub.allow_rebase_merge = false",
 	} {
 		writeConfig(t, text)
 		if _, err := loadConfig(); err == nil {

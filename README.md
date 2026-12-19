@@ -67,6 +67,9 @@ profile = "go" # profile flag without the leading --
 [github]
 allow_update_branch = true
 allow_auto_merge = true
+allow_merge_commit = true
+allow_squash_merge = false
+allow_rebase_merge = true
 delete_branch_on_merge = true
 has_wiki = false
 has_projects = false
