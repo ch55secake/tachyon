@@ -11,6 +11,7 @@ jobs:
   version:
     name: Conflux release PR
     needs: check
+    if: github.ref == 'refs/heads/main'
     permissions:
       contents: write
       pull-requests: write
@@ -19,16 +20,18 @@ jobs:
       token: ${{ secrets.CONFLUX_TOKEN || secrets.RELEASE_PLEASE_TOKEN }}
   publish:
     needs: version
-    if: needs.version.outputs.tag != ''
+    if: github.ref == 'refs/heads/main' && needs.version.outputs.tag != ''
     permissions:
       contents: write
-    uses: ch55secake/conflux/.github/workflows/go.yml@b78e35e27eca1f937d1faac5d29946ae53476430
+      id-token: write
+    uses: ch55secake/conflux/.github/workflows/go.yml@f5b8350bd251db981bf18219772a0450f398f030
     with:
       binary: tachyon
       package: .
       tag: ${{ needs.version.outputs.tag }}
       commit: ${{ github.sha }}
       changelog: true
+      resonance-project: tachyon
   homebrew:
     needs: publish
     if: needs.publish.outputs.published == 'true'
