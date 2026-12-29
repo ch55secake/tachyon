@@ -15,7 +15,7 @@ jobs:
     permissions:
       contents: write
       pull-requests: write
-    uses: ch55secake/conflux/.github/workflows/propose.yml@b78e35e27eca1f937d1faac5d29946ae53476430
+    uses: ch55secake/conflux/.github/workflows/propose.yml@8506fa0c4a31fbfe6d8e2fa26d4291d3455bcfdf
     secrets:
       token: ${{ secrets.CONFLUX_TOKEN || secrets.RELEASE_PLEASE_TOKEN }}
   publish:
